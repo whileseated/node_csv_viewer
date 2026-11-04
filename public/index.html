@@ -18,7 +18,7 @@
         <a href="#" id="toggleRankColumnLink" onclick="toggleRankColumn()">Rank</a>
         <a href="#" id="toggleDragHandleLink" onclick="toggleDragHandle()">Drag Handle</a>
         <a href="#" id="saveLink" onclick="saveCSV()" style="display: none;">Save</a>
-        <a href="#" id="exportCSVLink" onclick="exportCSV()" style="display: none;">Export</a>
+        <a href="#" id="exportCSVLink" onclick="exportCSV()">Export/Save</a>
     </div>
 
     <div class="bulk-actions-container" id="bulkActionsContainer" style="display: none;">
@@ -311,6 +311,7 @@
                     // Clear saved filename when dropping new file (not from server)
                     if (file.name !== currentSavedFilename) {
                         currentSavedFilename = null;
+                        setPermalink(null);
                         hideNotes(); // Hide notes when loading non-saved file
                     }
                     processFile(file, file.name);
@@ -327,6 +328,7 @@
                 // But keep currentFilename for reload detection (handled in processFile)
                 if (csvFile.name !== currentSavedFilename) {
                     currentSavedFilename = null;
+                    setPermalink(null);
                     hideNotes(); // Hide notes when loading non-saved file
                 }
                 processFile(csvFile, csvFile.name);
@@ -926,13 +928,11 @@
                 saveLink.style.display = 'none';
             }
 
-            // Show export button only when significant adjustments have been made
+            // Export is always available; label it "Export/Save" until the data
+            // is linked to a server-saved file (after which edits auto-save)
             const exportLink = document.getElementById('exportCSVLink');
-            if (hasSignificantAdjustments) {
-                exportLink.style.display = 'inline-block';
-            } else {
-                exportLink.style.display = 'none';
-            }
+            exportLink.style.display = 'inline-block';
+            exportLink.textContent = currentSavedFilename ? 'Export' : 'Export/Save';
 
             // Show "Show All" button when viewing filtered data
             const showAllLink = document.getElementById('showAllLink');
@@ -2188,7 +2188,8 @@
                         ${showMatchColumn ? `<td class="saved-files-match-count">${matchCount}</td>` : ''}
                         <td>
                             <div class="file-actions">
-                                <button class="file-action-btn" onclick="loadSavedFile('${file.filename}')">Load</button>
+                                <button class="file-action-btn" onclick="loadSavedFile('${file.filename}', '${file.id || ''}')">Load</button>
+                                ${file.id ? `<button class="file-action-btn" onclick="copyPermalink('${file.id}', this)" title="Copy permalink">Link</button>` : ''}
                                 <button class="file-action-btn" onclick="startRename('${file.filename}')">Rename</button>
                                 <button class="file-action-btn delete" onclick="deleteSavedFile('${file.filename}')">Delete</button>
                             </div>
@@ -2240,7 +2241,50 @@
             renderSavedFilesTable(getSortedSavedFiles(files));
         }
 
-        async function loadSavedFile(filename) {
+        // Permalinks: the URL hash holds the saved file's stable ID (#<id>)
+        function setPermalink(fileId) {
+            const url = fileId
+                ? `${location.pathname}${location.search}#${fileId}`
+                : `${location.pathname}${location.search}`;
+            history.replaceState(null, '', url);
+        }
+
+        function getPermalinkUrl(fileId) {
+            return `${location.origin}${location.pathname}#${fileId}`;
+        }
+
+        async function copyPermalink(fileId, button) {
+            const url = getPermalinkUrl(fileId);
+            try {
+                await navigator.clipboard.writeText(url);
+                const originalText = button.textContent;
+                button.textContent = 'Copied!';
+                setTimeout(() => { button.textContent = originalText; }, 1500);
+            } catch (error) {
+                // Clipboard API unavailable (e.g. non-HTTPS) - let the user copy manually
+                prompt('Permalink:', url);
+            }
+        }
+
+        async function loadFileFromPermalink() {
+            const fileId = location.hash.replace(/^#/, '');
+            if (!/^[0-9a-f]{12}$/.test(fileId)) return;
+
+            try {
+                const response = await fetch(`api/file-id/${encodeURIComponent(fileId)}`);
+                const data = await response.json();
+                if (!data.success) {
+                    alert('That permalink no longer points to a saved file.');
+                    setPermalink(null);
+                    return;
+                }
+                await loadSavedFile(data.filename, fileId);
+            } catch (error) {
+                console.error('Error resolving permalink:', error);
+            }
+        }
+
+        async function loadSavedFile(filename, fileId = null) {
             try {
                 const response = await fetch(`api/file/${encodeURIComponent(filename)}`);
                 if (!response.ok) {
@@ -2256,6 +2300,7 @@
 
                 // Track which saved file is loaded for auto-save
                 currentSavedFilename = filename;
+                setPermalink(fileId);
 
                 // Switch to upload tab and process the file
                 switchTab('upload');
@@ -2324,6 +2369,13 @@
                     alert('Failed to rename file: ' + data.error);
                     cancelRename(oldFilename);
                     return;
+                }
+
+                // Keep auto-save pointed at the file if it's the one loaded
+                if (currentSavedFilename === oldFilename) {
+                    currentSavedFilename = data.newFilename;
+                    currentFilename = data.newFilename;
+                    document.getElementById('currentFilename').textContent = data.newFilename;
                 }
 
                 // Reload the files list
@@ -2470,6 +2522,7 @@
                 filename = filename + '.csv';
             }
 
+            const wasFullData = currentFilter === '' && !showCheckedRows;
             const csvContent = generateCSVContent();
             const blob = new Blob([csvContent], { type: 'text/csv' });
             const file = new File([blob], filename, { type: 'text/csv' });
@@ -2491,6 +2544,20 @@
                 }
 
                 alert('File saved successfully!');
+
+                // Link the current data to the newly saved file so later edits
+                // (and notes) auto-save to it. Only when the full dataset was
+                // saved: auto-save writes allData, so linking a filtered snapshot
+                // would overwrite it with every row on the next edit.
+                if (wasFullData) {
+                    currentSavedFilename = data.filename;
+                    currentFilename = data.filename;
+                    document.getElementById('currentFilename').textContent = data.filename;
+                    document.getElementById('saveLink').style.display = 'inline-block';
+                    document.getElementById('exportCSVLink').textContent = 'Export';
+                    setPermalink(data.id);
+                    await loadNotes(data.filename);
+                }
 
                 // If user is on saved files tab, reload the list
                 if (document.getElementById('savedTab').classList.contains('active')) {
@@ -3071,6 +3138,10 @@
             displayData(currentData);
             triggerAutoSave();
         }
+
+        // Open a saved file from a permalink (#<id>) on page load or when the hash changes
+        window.addEventListener('hashchange', loadFileFromPermalink);
+        loadFileFromPermalink();
     </script>
 </body>
 </html>

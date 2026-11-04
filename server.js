@@ -2,6 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const fs = require('fs').promises;
 const path = require('path');
+const crypto = require('crypto');
 const app = express();
 
 // Middleware
@@ -138,8 +139,19 @@ async function requireExistingSavedFile(res, filename) {
   return target;
 }
 
-function createDefaultMetadataEntry(filename, timestamp = new Date().toISOString()) {
+// Stable permalink ID for a saved file (survives renames)
+function generateFileId(metadata = {}) {
+  const used = new Set(Object.values(metadata).map((info) => info && info.id));
+  let id;
+  do {
+    id = crypto.randomBytes(6).toString('hex');
+  } while (used.has(id));
+  return id;
+}
+
+function createDefaultMetadataEntry(filename, timestamp = new Date().toISOString(), metadata = {}) {
   return {
+    id: generateFileId(metadata),
     originalName: filename,
     savedName: filename,
     uploadedAt: timestamp,
@@ -225,6 +237,14 @@ async function syncMetadataWithFiles() {
       }
     }
 
+    // Backfill permalink IDs for entries saved before IDs existed
+    for (const info of Object.values(metadata)) {
+      if (info && !info.id) {
+        info.id = generateFileId(metadata);
+        changed = true;
+      }
+    }
+
     if (changed) {
       await writeMetadata(metadata);
       console.log('Metadata synchronized with files on disk');
@@ -296,6 +316,25 @@ app.get('/api/saved-files/search', async (req, res) => {
 });
 
 // POST /api/upload - Upload and save a new CSV file
+// GET /api/file-id/:id - Resolve a permalink ID to its current filename
+app.get('/api/file-id/:id', async (req, res) => {
+  try {
+    const id = String(req.params.id || '');
+    const metadata = await readMetadata();
+    const entries = await getExistingMetadataEntries(metadata);
+    const match = entries.find(({ info }) => info && info.id === id);
+
+    if (!match) {
+      return res.status(404).json({ success: false, error: 'File not found' });
+    }
+
+    res.json({ success: true, filename: match.filename, id: id });
+  } catch (error) {
+    console.error('Error resolving file id:', error);
+    res.status(500).json({ success: false, error: 'Failed to resolve file id' });
+  }
+});
+
 app.post('/api/upload', upload.single('file'), async (req, res) => {
   try {
     if (!req.file) {
@@ -304,13 +343,16 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
 
     const filename = req.file.filename;
     const now = new Date().toISOString();
+    let fileId = null;
 
     await mutateMetadata((metadata) => {
       if (metadata[filename]) {
         metadata[filename].lastModified = now;
         metadata[filename].size = req.file.size;
+        if (!metadata[filename].id) metadata[filename].id = generateFileId(metadata);
       } else {
         metadata[filename] = {
+          id: generateFileId(metadata),
           originalName: req.file.originalname,
           savedName: filename,
           uploadedAt: now,
@@ -318,13 +360,15 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
           size: req.file.size
         };
       }
+      fileId = metadata[filename].id;
       return true;
     });
 
     res.json({
       success: true,
       message: 'File uploaded successfully',
-      filename: filename
+      filename: filename,
+      id: fileId
     });
   } catch (error) {
     console.error('Error uploading file:', error);
@@ -376,7 +420,7 @@ app.put('/api/rename/:filename', async (req, res) => {
 
     // Update metadata
     await mutateMetadata((metadata) => {
-      const sourceMetadata = metadata[oldFilename] || createDefaultMetadataEntry(oldFilename, now);
+      const sourceMetadata = metadata[oldFilename] || createDefaultMetadataEntry(oldFilename, now, metadata);
       metadata[newFilename] = {
         ...sourceMetadata,
         savedName: newFilename,
@@ -441,7 +485,7 @@ app.put('/api/update/:filename', async (req, res) => {
     // Update metadata
     const now = new Date().toISOString();
     await mutateMetadata((metadata) => {
-      const existingMetadata = metadata[target.filename] || createDefaultMetadataEntry(target.filename, now);
+      const existingMetadata = metadata[target.filename] || createDefaultMetadataEntry(target.filename, now, metadata);
       metadata[target.filename] = {
         ...existingMetadata,
         savedName: target.filename,
@@ -495,7 +539,7 @@ app.put('/api/notes/:filename', async (req, res) => {
     // Update metadata with notes
     const now = new Date().toISOString();
     await mutateMetadata((metadata) => {
-      const existingMetadata = metadata[target.filename] || createDefaultMetadataEntry(target.filename, now);
+      const existingMetadata = metadata[target.filename] || createDefaultMetadataEntry(target.filename, now, metadata);
       metadata[target.filename] = {
         ...existingMetadata,
         notes: notes
