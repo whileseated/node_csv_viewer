@@ -26,12 +26,20 @@ const storage = multer.diskStorage({
       cb(error);
     }
   },
-  filename: (req, file, cb) => {
+  filename: async (req, file, cb) => {
     const resolved = resolveSavedFile(file.originalname);
     if (!resolved) {
       const error = new Error('Invalid filename');
       error.status = 400;
       error.code = 'INVALID_FILENAME';
+      cb(error);
+      return;
+    }
+    // Never replace an existing saved file unless the client asks to (?overwrite=1)
+    if (req.query.overwrite !== '1' && (await fileExists(resolved.filePath))) {
+      const error = new Error('A file with that name already exists');
+      error.status = 409;
+      error.code = 'FILE_EXISTS';
       cb(error);
       return;
     }
@@ -557,6 +565,67 @@ app.put('/api/notes/:filename', async (req, res) => {
   }
 });
 
+// Per-file view settings (hidden columns, renumbering). Kept in metadata, not in the
+// CSV, so hiding a column never removes it from the file.
+const MAX_VIEW_COLUMNS = 2000;
+const MAX_COLUMN_NAME_LENGTH = 1000;
+
+function sanitizeViewState(view) {
+  if (!view || typeof view !== 'object' || Array.isArray(view)) return null;
+  const isColumnName = (value) => typeof value === 'string' && value.length <= MAX_COLUMN_NAME_LENGTH;
+  const hiddenColumns = Array.isArray(view.hiddenColumns)
+    ? [...new Set(view.hiddenColumns.filter(isColumnName))].slice(0, MAX_VIEW_COLUMNS)
+    : [];
+  return {
+    hiddenColumns: hiddenColumns,
+    rankColumn: isColumnName(view.rankColumn) && view.rankColumn ? view.rankColumn : null,
+    rankOff: view.rankOff === true
+  };
+}
+
+// GET /api/view/:filename - Get view settings for a saved CSV file
+app.get('/api/view/:filename', async (req, res) => {
+  try {
+    const target = await requireExistingSavedFile(res, req.params.filename);
+    if (!target) return;
+
+    const metadata = await readMetadata();
+    const view = sanitizeViewState(metadata[target.filename]?.view) || sanitizeViewState({});
+    res.json({ success: true, view: view });
+  } catch (error) {
+    console.error('Error getting view settings:', error);
+    res.status(500).json({ success: false, error: 'Failed to get view settings' });
+  }
+});
+
+// PUT /api/view/:filename - Update view settings for a saved CSV file
+app.put('/api/view/:filename', async (req, res) => {
+  try {
+    const view = sanitizeViewState(req.body.view);
+    if (!view) {
+      return res.status(400).json({ success: false, error: 'No view settings provided' });
+    }
+
+    const target = await requireExistingSavedFile(res, req.params.filename);
+    if (!target) return;
+
+    const now = new Date().toISOString();
+    await mutateMetadata((metadata) => {
+      const existingMetadata = metadata[target.filename] || createDefaultMetadataEntry(target.filename, now, metadata);
+      metadata[target.filename] = {
+        ...existingMetadata,
+        view: view
+      };
+      return true;
+    });
+
+    res.json({ success: true, view: view });
+  } catch (error) {
+    console.error('Error updating view settings:', error);
+    res.status(500).json({ success: false, error: 'Failed to update view settings' });
+  }
+});
+
 app.use((err, req, res, next) => {
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
@@ -565,7 +634,7 @@ app.use((err, req, res, next) => {
     return res.status(400).json({ success: false, error: err.message });
   }
 
-  if (err && (err.code === 'INVALID_FILE_TYPE' || err.code === 'INVALID_FILENAME')) {
+  if (err && (err.code === 'INVALID_FILE_TYPE' || err.code === 'INVALID_FILENAME' || err.code === 'FILE_EXISTS')) {
     return res.status(err.status || 400).json({ success: false, error: err.message });
   }
 

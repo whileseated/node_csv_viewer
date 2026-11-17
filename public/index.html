@@ -3,51 +3,86 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.0/papaparse.min.js"></script>
-<title>CSV/TSV Viewer</title>
+<title>CSV Viewer</title>
 </head>
 <body>
-    <div class="options-container" id="optionsContainer" style="display: none;">
-        <span id="rowCount" class="row-count-badge"></span>
-        <span id="autoSaveIndicator" class="auto-save-indicator" style="display: none;"></span>
-        <a href="#" id="showAllLink" onclick="showAllRows()" style="display: none;">Show All</a>
-        <input type="text" id="filterInput" class="filter-input" placeholder="Filter rows..." oninput="filterRows()" />
-        <a href="#" id="toggleRankColumnLink" onclick="toggleRankColumn()">Rank</a>
-        <a href="#" id="toggleDragHandleLink" onclick="toggleDragHandle()">Drag Handle</a>
-        <a href="#" id="saveLink" onclick="saveCSV()" style="display: none;">Save</a>
-        <a href="#" id="exportCSVLink" onclick="exportCSV()">Export/Save</a>
-    </div>
-
-    <div class="bulk-actions-container" id="bulkActionsContainer" style="display: none;">
-        <a href="#" id="toggleCheckmarkColumnLink" onclick="toggleCheckmarkColumn()">Checkmark</a>
-        <a href="#" id="showCheckedRowsLink" onclick="toggleCheckedRows()" style="display: none;">Show Checks</a>
-        <a href="#" id="checkAllNoneLink" onclick="toggleCheckAllNone()" style="display: none;">Check All</a>
-        <a href="#" id="deleteCheckedLink" onclick="deleteCheckedRows()" style="display: none;">Delete Checked</a>
-    </div>
-
-    <div class="container mt-3">
-        <!-- Tab Navigation -->
-        <div class="tab-container">
-            <button class="delete-button" id="deleteBtn" onclick="showDeleteDialog()" style="display: none;" title="Delete rows or columns">−</button>
-            <button class="add-row-button" id="addRowBtn" onclick="addNewRow()" style="display: none;" title="Add new row">+ Row</button>
-            <button class="add-column-button" id="addColumnBtn" onclick="showAddColumnDialog()" style="display: none;" title="Add new column">+ Col</button>
-            <button class="add-header-button" id="addHeaderBtn" onclick="showAddHeaderDialog()" style="display: none;" title="Change headers">+/- head</button>
+    <!-- App bar: identity + file status on the left, navigation on the right -->
+    <header class="app-bar">
+        <div class="app-bar-left">
+            <a href="#" class="app-name" onclick="event.preventDefault(); switchTab('upload')">CSV Viewer</a>
             <span class="current-filename" id="currentFilename"></span>
-            <button class="tab-button" id="savedTab" onclick="switchTab('saved')">Saved Files</button>
+            <span id="rowCount" class="row-count-badge"></span>
+            <span id="autoSaveIndicator" class="auto-save-indicator" style="display: none;"></span>
         </div>
+        <div class="app-bar-right">
+            <button type="button" class="tab-button" id="savedTab" onclick="switchTab('saved')">Saved files</button>
+        </div>
+    </header>
 
+    <!-- Toolbar: find · edit · view · spacer · output -->
+    <div class="toolbar" id="optionsContainer" style="display: none;">
+        <div class="toolbar-group">
+            <input type="search" id="filterInput" class="filter-input" placeholder="Filter rows" aria-label="Filter rows" oninput="filterRows()" />
+            <a href="#" id="showAllLink" class="btn-link" onclick="showAllRows()" style="display: none;">Show all</a>
+        </div>
+        <div class="toolbar-group">
+            <button type="button" class="btn" id="addRowBtn" onclick="addNewRow()" style="display: none;" title="Add a row">Add row</button>
+            <button type="button" class="btn" id="addColumnBtn" onclick="showAddColumnDialog()" style="display: none;" title="Add a column">Add column</button>
+            <button type="button" class="btn" id="addHeaderBtn" onclick="showAddHeaderDialog()" style="display: none;" title="Use another row as headers, or type your own">Headers…</button>
+            <button type="button" class="btn" id="deleteBtn" onclick="showDeleteDialog()" style="display: none;" title="Delete rows or columns">Delete…</button>
+        </div>
+        <div class="toolbar-group">
+            <a href="#" class="btn" id="toggleCheckmarkColumnLink" onclick="toggleCheckmarkColumn()" title="Show a checkbox on every row">Checkboxes</a>
+            <a href="#" class="btn" id="renumberLink" onclick="event.preventDefault(); openRankBar(true)" title="Number a column 1–N in the current row order">Renumber</a>
+        </div>
+        <span class="toolbar-spacer"></span>
+        <div class="toolbar-group">
+            <a href="#" class="btn" id="saveLink" onclick="saveCSV()" style="display: none;">Save</a>
+            <a href="#" class="btn btn-primary" id="exportCSVLink" onclick="exportCSV()">Export/Save</a>
+        </div>
+    </div>
+
+    <!-- Checked-row actions: shown while checkboxes are on -->
+    <div class="sub-bar bulk-actions-container" id="bulkActionsContainer" style="display: none;">
+        <span class="sub-bar-label">Checked</span>
+        <a href="#" class="btn btn-sm" id="showCheckedRowsLink" onclick="toggleCheckedRows()" style="display: none;">Show Checks</a>
+        <a href="#" class="btn btn-sm" id="checkAllNoneLink" onclick="toggleCheckAllNone()" style="display: none;">Check All</a>
+        <a href="#" class="btn btn-sm btn-danger" id="deleteCheckedLink" onclick="deleteCheckedRows()" style="display: none;">Delete checked</a>
+    </div>
+
+    <!-- Column tray: click a chip to hide/show, drag to reorder, right-click for more -->
+    <div class="sub-bar column-tray" id="columnTray" style="display: none;">
+        <span class="sub-bar-label column-tray-label">Columns</span>
+        <div class="column-tray-chips" id="columnTrayChips" aria-label="Columns: click to show or hide, drag to reorder"></div>
+        <a href="#" class="btn-link tray-link" id="showAllColumnsLink" onclick="event.preventDefault(); showAllColumns()" style="display: none;">Show all</a>
+    </div>
+
+    <!-- Renumber prompt: appears after rows move, or from the Renumber button -->
+    <div class="rank-bar" id="rankBar" style="display: none;">
+        <span id="rankBarLead">Rows moved. Renumber</span>
+        <select id="rankColumnSelect" aria-label="Column to renumber"></select>
+        <span id="rankBarRange"></span>
+        <span class="rank-bar-actions">
+            <button type="button" class="btn btn-primary btn-sm rank-bar-primary" onclick="renumberRows()">Renumber</button>
+            <a href="#" class="btn-link tray-link" onclick="event.preventDefault(); dismissRankBar()">Dismiss</a>
+            <a href="#" class="btn-link tray-link" id="rankOffLink" onclick="event.preventDefault(); toggleRankOff()">Don't ask for this file</a>
+        </span>
+    </div>
+
+    <main class="container">
         <!-- Upload Section -->
         <div id="uploadSection" class="upload-section">
             <div id="dropZone" class="drop-zone">
-                <div class="drop-zone-icon">⇪</div>
-                <div class="drop-zone-text">Drop CSV or TSV file here</div>
+                <div class="drop-zone-text">Drop a CSV or TSV file here</div>
                 <div class="drop-zone-or">or</div>
-                <label for="csvFile" class="file-button">Choose File</label>
+                <label for="csvFile" class="btn btn-primary file-button">Choose file</label>
                 <input type="file" id="csvFile" class="file-input" accept=".csv,.tsv,.txt" />
-                <div class="drop-zone-hint">Supports .csv, .tsv, and .txt files</div>
+                <div class="drop-zone-hint">.csv · .tsv · .txt — up to 10 MB</div>
             </div>
         </div>
 
@@ -55,11 +90,12 @@
         <div id="savedFilesSection" class="saved-files-section" style="display: none;">
             <div class="saved-files-container">
                 <div class="saved-files-toolbar">
+                    <h1 class="section-title">Saved files</h1>
                     <div class="saved-files-search">
-                        <input type="text" id="savedFilesSearchInput" class="saved-files-search-input"
-                               placeholder="Search saved file contents..." aria-label="Search saved file contents"
+                        <input type="search" id="savedFilesSearchInput" class="saved-files-search-input"
+                               placeholder="Search inside saved files" aria-label="Search saved file contents"
                                oninput="handleSavedFilesSearch()">
-                        <button class="saved-files-clear-btn" id="savedFilesSearchClear" onclick="clearSavedFilesSearch()" style="display: none;">
+                        <button class="btn-link saved-files-clear-btn" id="savedFilesSearchClear" onclick="clearSavedFilesSearch()" style="display: none;">
                             Clear
                         </button>
                     </div>
@@ -68,7 +104,7 @@
                 <div id="savedFilesContent">
                     <div class="loading-indicator" id="savedFilesLoading" style="display: none;">
                         <div class="loading-spinner"></div>
-                        <div class="loading-text">Loading saved files...</div>
+                        <div class="loading-text">Loading saved files…</div>
                     </div>
                     <div id="savedFilesList"></div>
                 </div>
@@ -77,12 +113,12 @@
 
         <div id="loadingIndicator" class="loading-indicator" style="display: none;">
             <div class="loading-spinner"></div>
-            <div class="loading-text">Processing file...</div>
-            <div class="loading-details" id="loadingDetails">Parsing rows...</div>
+            <div class="loading-text">Processing file…</div>
+            <div class="loading-details" id="loadingDetails">Parsing rows…</div>
         </div>
 
         <div class="table-container" id="tableContainer" style="display: none;">
-            <table class="table table-striped" id="csvTable">
+            <table class="table" id="csvTable">
                 <thead class="table-header"></thead>
                 <tbody class="table-body"></tbody>
             </table>
@@ -93,19 +129,46 @@
                 <label for="notesTextarea">Notes</label>
                 <span id="notesAutoSaveIndicator" class="auto-save-indicator" style="display: none;"></span>
             </div>
-            <textarea id="notesTextarea" class="notes-textarea" placeholder="Add notes about this CSV file..." oninput="triggerNotesAutoSave()"></textarea>
+            <textarea id="notesTextarea" class="notes-textarea" placeholder="Notes about this file" oninput="triggerNotesAutoSave()"></textarea>
         </div>
+    </main>
+
+    <!-- Column menu (right-click a header or a tray chip) -->
+    <div class="column-menu" id="columnMenu" role="menu" style="display: none;">
+        <div class="column-menu-title" id="columnMenuTitle"></div>
+        <button type="button" role="menuitem" id="columnMenuRename">Rename</button>
+        <button type="button" role="menuitem" id="columnMenuHide">Hide column</button>
+        <button type="button" role="menuitem" id="columnMenuDelete" class="danger">Delete column</button>
+    </div>
+
+    <div class="toast" id="toast" role="status" style="display: none;">
+        <span id="toastMessage"></span>
+        <button type="button" id="toastAction" style="display: none;"></button>
     </div>
 
     <script>
+        // Internal row identity. A Symbol key can't collide with any CSV column
+        // (a file with an "ID" column used to overwrite it), is copied by {...row},
+        // and is skipped by Object.keys, so it never leaks into saves or exports.
+        const ROW_ID = Symbol('rowId');
+        // Column names the app gives its own meaning to on load/save
+        const RESERVED_COLUMN_NAMES = ['Checked'];
+
         let currentData = [];
         let currentHeaders = null;
-        let rawFileData = []; // Store raw file data before headers are applied
         let hasCustomHeaders = false; // Track if user has set custom headers
-        let showRankColumn = false;
         let showCheckboxColumn = false;
-        let showDragHandle = false;
         let checkedRows = new Set();
+        // View state: hidden columns stay in the data and in saved files; only the table omits them.
+        // hiddenColumns/rankColumn/rankOff persist per saved file via api/view.
+        let hiddenColumns = new Set();
+        let rankColumn = null; // Integer column that "Renumber" writes 1..N into
+        let rankOff = false; // "Don't ask for this file"
+        let rankDirty = false; // Rows moved since the last renumber
+        let pendingViewState = null; // View settings fetched for a saved file, applied after parsing
+        let viewSaveTimeout = null;
+        let draggedRowID = null; // Row being dragged by its grip
+        let armedGripRow = null; // <tr> made draggable by pointerdown on its grip
         let showCheckedRows = false;
         let currentSort = { column: null, ascending: true }; // Define the current sorting state
         let allData = []; // Store the complete dataset for toggling back
@@ -117,10 +180,12 @@
         let currentResizeColumn = null;
         let startX = 0;
         let startWidth = 0;
+        let startTableWidth = 0;
         let currentFilter = ''; // Track current filter text
         let currentSavedFilename = null; // Track currently loaded saved file for auto-save
         let autoSaveTimeout = null; // Debounce timer for auto-save
         let notesAutoSaveTimeout = null; // Debounce timer for notes auto-save
+        let notesFilename = null; // Saved file whose notes are in the textarea
         let selectedRowIDs = new Set(); // Track currently selected rows for deletion
         let lastSelectedRowIndex = null; // Track last selected row for shift-click range selection
         let currentFilename = null; // Track current filename to detect reloads
@@ -148,9 +213,7 @@
                 columnWidths: { ...columnWidths },
                 columnTypes: { ...columnTypes },
                 checkedRows: new Set(checkedRows),
-                showRankColumn: showRankColumn,
                 showCheckboxColumn: showCheckboxColumn,
-                showDragHandle: showDragHandle,
                 showCheckedRows: showCheckedRows,
                 hasSignificantAdjustments: hasSignificantAdjustments,
                 currentSavedFilename: currentSavedFilename,
@@ -202,9 +265,7 @@
             if (!state || !isReload) return;
 
             // Restore simple flags
-            showRankColumn = state.showRankColumn;
             showCheckboxColumn = state.showCheckboxColumn;
-            showDragHandle = state.showDragHandle;
             showCheckedRows = state.showCheckedRows;
             hasSignificantAdjustments = state.hasSignificantAdjustments;
             currentSavedFilename = state.currentSavedFilename;
@@ -224,8 +285,8 @@
                     const sortFunction = (a, b) => {
                         // Special handling for "Checked" column - sort by checkbox state
                         if (currentSort.column === 'Checked') {
-                            const isAChecked = checkedRows.has(a.ID);
-                            const isBChecked = checkedRows.has(b.ID);
+                            const isAChecked = checkedRows.has(a[ROW_ID]);
+                            const isBChecked = checkedRows.has(b[ROW_ID]);
 
                             if (isAChecked === isBChecked) return 0;
                             if (isAChecked && !isBChecked) return currentSort.ascending ? -1 : 1;
@@ -248,19 +309,11 @@
                     document.getElementById('filterInput').value = state.filter;
                     unfilteredData = [...currentData];
                     const filterText = state.filter.toLowerCase();
-                    currentData = currentData.filter(row => {
-                        return currentHeaders.some(header => {
-                            const value = row[header];
-                            if (value === null || value === undefined) return false;
-                            return String(value).toLowerCase().includes(filterText);
-                        });
-                    });
+                    currentData = currentData.filter(row => rowMatchesFilter(row, filterText));
                 }
 
                 // Update button states
-                document.getElementById('toggleRankColumnLink').classList.toggle('active', showRankColumn);
                 document.getElementById('toggleCheckmarkColumnLink').classList.toggle('active', showCheckboxColumn);
-                document.getElementById('toggleDragHandleLink').classList.toggle('active', showDragHandle);
                 document.getElementById('showCheckedRowsLink').classList.toggle('active', showCheckedRows);
 
                 // Show bulk actions container if checkboxes were enabled
@@ -273,7 +326,7 @@
 
                 // Apply checked rows filter if it was active
                 if (showCheckedRows) {
-                    currentData = allData.filter(row => checkedRows.has(row.ID));
+                    currentData = allData.filter(row => checkedRows.has(row[ROW_ID]));
                 }
             }
         }
@@ -296,7 +349,7 @@
             dropZone.classList.remove('drag-over');
         });
 
-        dropZone.addEventListener('drop', (e) => {
+        dropZone.addEventListener('drop', async (e) => {
             e.preventDefault();
             e.stopPropagation();
             dropZone.classList.remove('drag-over');
@@ -308,12 +361,15 @@
                 const isValid = validExtensions.some(ext => file.name.toLowerCase().endsWith(ext));
 
                 if (isValid) {
+                    // Finish saving the current file before its data is replaced
+                    await flushPendingSaves();
                     // Clear saved filename when dropping new file (not from server)
                     if (file.name !== currentSavedFilename) {
                         currentSavedFilename = null;
                         setPermalink(null);
                         hideNotes(); // Hide notes when loading non-saved file
                     }
+                    pendingViewState = null; // Local files have no saved view settings
                     processFile(file, file.name);
                 } else {
                     alert('Please drop a CSV, TSV, or TXT file');
@@ -324,6 +380,8 @@
         async function uploadFile() {
             const csvFile = document.getElementById('csvFile').files[0];
             if (csvFile) {
+                // Finish saving the current file before its data is replaced
+                await flushPendingSaves();
                 // Clear saved filename when uploading new file (not from server)
                 // But keep currentFilename for reload detection (handled in processFile)
                 if (csvFile.name !== currentSavedFilename) {
@@ -331,29 +389,72 @@
                     setPermalink(null);
                     hideNotes(); // Hide notes when loading non-saved file
                 }
+                pendingViewState = null; // Local files have no saved view settings
                 processFile(csvFile, csvFile.name);
             }
         }
 
-        // Auto-save functionality
+        // Auto-save functionality.
+        // Each debounced save remembers which file it belongs to. Before the
+        // loaded data is replaced or relinked (another file loads, a rename, a
+        // save under a new name), flushPendingSaves() writes pending changes to
+        // their own file. A save whose file is no longer loaded is dropped, so
+        // one file's data is never written into another.
+        let fileLoadInProgress = false; // allData doesn't match currentSavedFilename yet
+
         function triggerAutoSave() {
-            if (!currentSavedFilename) {
+            if (!currentSavedFilename || fileLoadInProgress) {
                 return; // Only auto-save if file was loaded from saved files
             }
 
-            // Clear existing timeout
-            if (autoSaveTimeout) {
-                clearTimeout(autoSaveTimeout);
-            }
+            const filename = currentSavedFilename;
+            clearTimeout(autoSaveTimeout);
 
             // Debounce: wait 500ms after last change before saving
-            autoSaveTimeout = setTimeout(async () => {
-                await performAutoSave();
+            autoSaveTimeout = setTimeout(() => {
+                autoSaveTimeout = null;
+                performAutoSave(filename);
             }, 500);
         }
 
-        async function performAutoSave() {
-            if (!currentSavedFilename || !currentData || currentData.length === 0) {
+        // A load that failed leaves the previous file's rows on screen. Unlink them
+        // from the saved file we tried to open, so edits can't overwrite it.
+        function abortFileLoad() {
+            fileLoadInProgress = false;
+            if (currentSavedFilename) {
+                currentSavedFilename = null;
+                setPermalink(null);
+                hideNotes();
+                updateUIVisibility();
+            }
+        }
+
+        // Write every pending debounced save now (CSV content, notes, view settings)
+        async function flushPendingSaves() {
+            if (editingCell) commitCellEdit();
+            const saves = [];
+            if (autoSaveTimeout) {
+                clearTimeout(autoSaveTimeout);
+                autoSaveTimeout = null;
+                saves.push(performAutoSave());
+            }
+            if (notesAutoSaveTimeout) {
+                clearTimeout(notesAutoSaveTimeout);
+                notesAutoSaveTimeout = null;
+                saves.push(performNotesAutoSave());
+            }
+            if (pendingViewSend) {
+                clearTimeout(viewSaveTimeout);
+                saves.push(pendingViewSend());
+            }
+            await Promise.all(saves);
+        }
+
+        async function performAutoSave(filename = currentSavedFilename) {
+            if (!filename || filename !== currentSavedFilename || fileLoadInProgress) {
+                return; // Stale: the data on screen belongs to a different file now
+            }
+            if (!currentData || currentData.length === 0) {
                 return;
             }
 
@@ -366,7 +467,7 @@
                 const csvContent = generateCSVContent(true);
 
                 // Send update to server
-                const response = await fetch(`api/update/${encodeURIComponent(currentSavedFilename)}`, {
+                const response = await fetch(`api/update/${encodeURIComponent(filename)}`, {
                     method: 'PUT',
                     headers: {
                         'Content-Type': 'application/json'
@@ -399,23 +500,24 @@
 
         // Notes auto-save functionality
         function triggerNotesAutoSave() {
-            if (!currentSavedFilename) {
-                return; // Only auto-save notes if file was loaded from saved files
+            // Only auto-save notes for the saved file whose notes are in the textarea
+            if (!notesFilename || notesFilename !== currentSavedFilename) {
+                return;
             }
 
-            // Clear existing timeout
-            if (notesAutoSaveTimeout) {
-                clearTimeout(notesAutoSaveTimeout);
-            }
+            const filename = notesFilename;
+            clearTimeout(notesAutoSaveTimeout);
 
             // Debounce: wait 500ms after last change before saving
-            notesAutoSaveTimeout = setTimeout(async () => {
-                await performNotesAutoSave();
+            notesAutoSaveTimeout = setTimeout(() => {
+                notesAutoSaveTimeout = null;
+                performNotesAutoSave(filename);
             }, 500);
         }
 
-        async function performNotesAutoSave() {
-            if (!currentSavedFilename) {
+        async function performNotesAutoSave(filename = notesFilename) {
+            // Stale if another file's notes have been loaded since
+            if (!filename || filename !== notesFilename) {
                 return;
             }
 
@@ -425,7 +527,7 @@
             indicator.style.display = 'inline-block';
 
             try {
-                const response = await fetch(`api/notes/${encodeURIComponent(currentSavedFilename)}`, {
+                const response = await fetch(`api/notes/${encodeURIComponent(filename)}`, {
                     method: 'PUT',
                     headers: {
                         'Content-Type': 'application/json'
@@ -459,6 +561,8 @@
         async function loadNotes(filename) {
             const notesContainer = document.getElementById('notesContainer');
             const textarea = document.getElementById('notesTextarea');
+            // Until this file's notes arrive, the textarea belongs to no file
+            notesFilename = null;
 
             try {
                 const response = await fetch(`api/notes/${encodeURIComponent(filename)}`);
@@ -467,7 +571,9 @@
                 if (data.success) {
                     textarea.value = data.notes || '';
                     notesContainer.style.display = 'block';
+                    notesFilename = filename;
                 } else {
+                    // Couldn't read the notes, so don't let typing overwrite them
                     textarea.value = '';
                     notesContainer.style.display = 'block';
                 }
@@ -483,11 +589,15 @@
             const textarea = document.getElementById('notesTextarea');
             notesContainer.style.display = 'none';
             textarea.value = '';
+            notesFilename = null;
         }
 
         function processFile(file, filename) {
             // Check if this is a reload of the same file
             const isReload = (filename === currentFilename);
+
+            // allData still holds the previous file until parsing finishes
+            fileLoadInProgress = true;
 
             // Save current UI state if reloading
             if (isReload && currentData.length > 0) {
@@ -540,7 +650,8 @@
                 chunk: function(results, parser) {
                     // Accumulate data from chunks
                     if (results && results.data) {
-                        allChunks.push(...results.data);
+                        // Not push(...rows): spreading a big chunk overflows the call stack
+                        for (const row of results.data) allChunks.push(row);
                         rowCount += results.data.length;
                     }
 
@@ -565,6 +676,7 @@
                     // Check if we have any data
                     if (!data || data.length === 0) {
                         console.error('No data was parsed from the file');
+                        abortFileLoad();
                         document.getElementById('loadingIndicator').style.display = 'none';
                         document.getElementById('uploadSection').style.display = 'block';
                         alert("The file appears to be empty or could not be parsed.");
@@ -586,14 +698,13 @@
 
                     // Ensure there's data in the file
                     if (data.length === 0) {
+                        abortFileLoad();
                         document.getElementById('loadingIndicator').style.display = 'none';
                         document.getElementById('uploadSection').style.display = 'block';
                         alert("The file is empty.");
                         return;
                     }
 
-                    // Store raw data for later header manipulation
-                    rawFileData = data;
                     hasCustomHeaders = false;
 
                     // Always use first row as headers by default
@@ -610,15 +721,14 @@
 
                     // Use setTimeout to allow UI update before heavy processing
                     setTimeout(() => {
-                        // Check if there's a "Checked" or "Rank" column in the headers
+                        // A "Checked" column is UI state (the checkbox column); any rank
+                        // column, including a legacy "Rank", loads as ordinary data
                         const checkedColumnIndex = currentHeaders.indexOf('Checked');
-                        const rankColumnIndex = currentHeaders.indexOf('Rank');
                         const hasCheckedColumn = checkedColumnIndex !== -1;
-                        const hasRankColumn = rankColumnIndex !== -1;
 
                         // Map the remaining rows to the headers, and add a unique ID
                         currentData = currentData.map((row, index) => {
-                            const mappedRow = { ID: index + 1 };
+                            const mappedRow = { [ROW_ID]: index + 1 };
                             currentHeaders.forEach((header, i) => {
                                 mappedRow[header] = row[i] !== undefined ? row[i] : '';
                             });
@@ -631,7 +741,7 @@
                             currentData.forEach(row => {
                                 const checkedValue = String(row['Checked']).toUpperCase();
                                 if (checkedValue === 'TRUE' || checkedValue === '1' || checkedValue === 'YES') {
-                                    checkedRows.add(row.ID);
+                                    checkedRows.add(row[ROW_ID]);
                                 }
                             });
 
@@ -661,26 +771,21 @@
                             document.getElementById('toggleCheckmarkColumnLink').classList.remove('active');
                         }
 
-                        // If there's a "Rank" column, remove it and enable rank column
-                        if (hasRankColumn) {
-                            // Remove "Rank" from headers (it's UI state, not data)
-                            currentHeaders = currentHeaders.filter(h => h !== 'Rank');
-
-                            // Remove "Rank" column from data
-                            currentData = currentData.map(row => {
-                                const newRow = { ...row };
-                                delete newRow['Rank'];
-                                return newRow;
-                            });
-
-                            // Enable rank column
-                            showRankColumn = true;
-                        } else if (!isReload) {
-                            // No "Rank" column and not a reload - reset rank column
-                            showRankColumn = false;
-                        }
-
                         allData = [...currentData];
+
+                        // View settings: a saved file brings its own; a different
+                        // local file starts clean; a reload keeps what's on screen
+                        if (pendingViewState) {
+                            hiddenColumns = new Set(pendingViewState.hiddenColumns || []);
+                            rankColumn = pendingViewState.rankColumn || null;
+                            rankOff = pendingViewState.rankOff === true;
+                            pendingViewState = null;
+                        } else if (!isReload) {
+                            hiddenColumns = new Set();
+                            rankColumn = null;
+                            rankOff = false;
+                        }
+                        rankDirty = false;
 
                         // Auto-detect checkbox columns (only if not reloading with saved state)
                         if (!isReload || !savedUIState || !savedUIState.columnTypes) {
@@ -727,22 +832,23 @@
                             }
 
                             // Update button states if they were automatically enabled (only on fresh load)
-                            if (!isReload) {
-                                if (showCheckboxColumn) {
-                                    document.getElementById('toggleCheckmarkColumnLink').classList.add('active');
-                                }
-                                if (showRankColumn) {
-                                    document.getElementById('toggleRankColumnLink').classList.add('active');
-                                }
+                            if (!isReload && showCheckboxColumn) {
+                                document.getElementById('toggleCheckmarkColumnLink').classList.add('active');
                             }
 
+                            pruneViewState();
+                            setRankDefault();
+                            document.getElementById('columnTray').style.display = 'flex';
+
                             displayData(currentData);
+                            fileLoadInProgress = false;
                             updateUIVisibility(); // Ensure UI state is correct
                         }, 50);
                     }, 50);
                 },
                 error: function (error) {
                     console.error('Parsing Error:', error);
+                    abortFileLoad();
                     document.getElementById('loadingIndicator').style.display = 'none';
                     document.getElementById('uploadSection').style.display = 'block';
 
@@ -764,10 +870,12 @@
             if (editingCell && currentHeaders) {
                 commitCellEdit();
             }
-            if (!data || data.length === 0 || !currentHeaders) {
+            if (!data || !currentHeaders) {
                 console.error("No data or headers to display");
                 return;
             }
+            // An empty array is valid (e.g. a filter with no matches): render the
+            // header with zero rows instead of leaving the previous rows on screen.
 
             // Update row count display
             const rowCountElement = document.getElementById('rowCount');
@@ -781,16 +889,16 @@
 
             // Create the header row with sorting functionality
             let headerRow = '<tr>';
-            if (showDragHandle) headerRow += '<th style="width: 40px;">⠿</th>';
-            if (showRankColumn) headerRow += '<th>Rank</th>';
+            headerRow += '<th class="drag-handle-header" aria-label="Drag rows to reorder"></th>';
             if (showCheckboxColumn) {
                 let sortClass = 'sortable';
                 if (currentSort.column === 'Checked') {
                     sortClass += currentSort.ascending ? ' sorted-asc' : ' sorted-desc';
                 }
-                headerRow += `<th class="${sortClass}" onclick="sortData('Checked')" style="cursor: pointer; user-select: none;" title="Click to sort by checked status">Check</th>`;
+                headerRow += `<th class="${sortClass}" onclick="sortData('Checked')" style="cursor: pointer; user-select: none;" title="Click to sort by checked status">✓</th>`;
             }
             currentHeaders.forEach((header, index) => {
+                if (hiddenColumns.has(header)) return;
                 let sortClass = 'sortable';
                 if (currentSort.column === header) {
                     sortClass += currentSort.ascending ? ' sorted-asc' : ' sorted-desc';
@@ -811,12 +919,12 @@
                             ondragstart="handleColumnDragStart(event, ${index})"
                             ondragend="handleColumnDragEnd(event)"
                             ondblclick="startHeaderEdit(${index}); event.stopPropagation();"
-                            title="Click to sort • Double-click to rename • Drag to reorder">${escapeHtml(header)}</span>`;
+                            title="Click to sort • Double-click to rename • Right-click to hide or delete • Drag to reorder">${escapeHtml(header)}</span>`;
 
-                headerRow += `<th class="${sortClass} resizable-header" ${width} data-column="${header}" data-header-index="${index}">
+                headerRow += `<th class="${sortClass} resizable-header" ${width} data-column="${escapeHtml(header)}" data-header-index="${index}" oncontextmenu="openColumnMenu(event, ${index})">
                     <div class="header-cell">
                         ${headerContent}
-                        <div class="resize-handle" data-column="${header}"></div>
+                        <div class="resize-handle" data-column="${escapeHtml(header)}"></div>
                     </div>
                 </th>`;
             });
@@ -825,35 +933,35 @@
 
             // Attach resize event listeners
             attachResizeListeners();
+            applyColumnWidths();
             attachColumnDragListeners();
 
             // Create the data rows with drag-and-drop functionality
             // Use array join instead of innerHTML concatenation for better performance
+            // Row drag/drop is wired once on <tbody> (see "Row drag-and-drop" below)
             const rows = data.map((row, rowIndex) => {
-                const isSelected = selectedRowIDs.has(row.ID) ? ' selected-row' : '';
-                let dataRow = `<tr class="${isSelected}" data-row-id="${row.ID}" onclick="handleRowClick(${row.ID}, ${rowIndex}, event)" ondragover="handleDragOver(event)" ondrop="handleDrop(event, ${rowIndex})">`;
+                const isSelected = selectedRowIDs.has(row[ROW_ID]) ? ' selected-row' : '';
+                let dataRow = `<tr class="${isSelected}" data-row-id="${row[ROW_ID]}" onclick="handleRowClick(${row[ROW_ID]}, ${rowIndex}, event)">`;
 
-                if (showDragHandle) {
-                    dataRow += `<td class="drag-handle" draggable="true" ondragstart="handleDragStart(event, ${rowIndex})" style="cursor: grab; text-align: center;">⠿</td>`;
-                }
-                if (showRankColumn) dataRow += `<td>${rowIndex + 1}</td>`;
+                dataRow += '<td class="drag-handle" title="Drag to move this row">⠿</td>';
                 if (showCheckboxColumn) {
-                    const isChecked = checkedRows.has(row.ID) ? 'checked' : '';
-                    dataRow += `<td><input type="checkbox" ${isChecked} data-row-id="${row.ID}" data-row-index="${rowIndex}" onclick="handleCheckboxChange(${row.ID}, ${rowIndex}, this, event)"></td>`;
+                    const isChecked = checkedRows.has(row[ROW_ID]) ? 'checked' : '';
+                    dataRow += `<td><input type="checkbox" ${isChecked} data-row-id="${row[ROW_ID]}" data-row-index="${rowIndex}" onclick="handleCheckboxChange(${row[ROW_ID]}, ${rowIndex}, this, event)"></td>`;
                 }
                 currentHeaders.forEach((header, headerIndex) => {
+                    if (hiddenColumns.has(header)) return;
                     const cellValue = row[header];
 
                     // Check if this is a checkbox column
                     if (columnTypes[header] === 'checkbox') {
                         const isChecked = (String(cellValue).toUpperCase() === 'TRUE' || cellValue === '1' || cellValue === 1) ? 'checked' : '';
-                        dataRow += `<td><input type="checkbox" ${isChecked} onchange="handleCustomCheckboxChangeByIndex(${row.ID}, ${headerIndex}, this)"></td>`;
+                        dataRow += `<td><input type="checkbox" ${isChecked} onchange="handleCustomCheckboxChangeByIndex(${row[ROW_ID]}, ${headerIndex}, this)"></td>`;
                     } else if (columnTypes[header] === 'number') {
                         const numericValue = cellValue !== null && cellValue !== undefined ? cellValue : '';
-                        dataRow += `<td><input type="number" class="number-input" value="${escapeHtml(numericValue)}" step="any" inputmode="decimal" oninput="handleNumberInputChange(${row.ID}, ${headerIndex}, this)"></td>`;
+                        dataRow += `<td><input type="number" class="number-input" value="${escapeHtml(numericValue)}" step="any" inputmode="decimal" oninput="handleNumberInputChange(${row[ROW_ID]}, ${headerIndex}, this)"></td>`;
                     } else {
                         const formattedValue = makeLinksClickable(cellValue);
-                        dataRow += `<td class="text-cell" data-row-id="${row.ID}" data-header-index="${headerIndex}" onclick="startCellEdit(${row.ID}, ${headerIndex}, event)">${formattedValue}</td>`;
+                        dataRow += `<td class="text-cell" data-row-id="${row[ROW_ID]}" data-header-index="${headerIndex}" onclick="startCellEdit(${row[ROW_ID]}, ${headerIndex}, event)">${formattedValue}</td>`;
                     }
                 });
                 dataRow += '</tr>';
@@ -866,19 +974,38 @@
             if (showCheckboxColumn) {
                 updateCheckedRowsButtonText();
             }
+
+            renderColumnTray();
+            updateRankBar();
         }
 
         function makeLinksClickable(text) {
             if (text === null || text === undefined || text === '') return '';
 
             const textStr = String(text);
-            // Quick check: if no http in the string, skip regex
-            if (!textStr.includes('http://') && !textStr.includes('https://')) {
-                return textStr;
+
+            // A cell that is just a site-relative path (e.g. /plex/album/683090)
+            // links to another service on this supernode, whatever host we're served from.
+            // The strict character set means the value needs no escaping.
+            if (/^\/[A-Za-z0-9][A-Za-z0-9._~\/-]*(\?[A-Za-z0-9._~=&%-]*)?(#[A-Za-z0-9._~-]*)?$/.test(textStr)) {
+                return `<a href="${textStr}" target="_blank" rel="noopener noreferrer">${textStr}</a>`;
             }
 
-            const urlRegex = /(https?:\/\/[^\s]+)/g;
-            return textStr.replace(urlRegex, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+            // Cell text is data, never markup: escape everything, linking only URLs
+            if (!textStr.includes('http://') && !textStr.includes('https://')) {
+                return escapeHtml(textStr);
+            }
+
+            // Split on raw text, then escape each piece, so a URL can't break out of href
+            const urlRegex = /(https?:\/\/[^\s<>"']+)/g;
+            return textStr.split(urlRegex).map((part, i) => {
+                // split() with a capture group puts the matched URLs at odd indexes
+                if (i % 2 === 1) {
+                    const url = escapeHtml(part);
+                    return `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`;
+                }
+                return escapeHtml(part);
+            }).join('');
         }
 
         function escapeHtml(str) {
@@ -908,8 +1035,8 @@
                 deleteCheckedLink.style.display = 'inline-block';
 
                 // Update Check All/None button text based on current state
-                const allVisibleChecked = currentData.length > 0 && currentData.every(row => checkedRows.has(row.ID));
-                checkAllNoneLink.textContent = allVisibleChecked ? 'Check None' : 'Check All';
+                const allVisibleChecked = currentData.length > 0 && currentData.every(row => checkedRows.has(row[ROW_ID]));
+                checkAllNoneLink.textContent = allVisibleChecked ? 'Check none' : 'Check all';
             } else {
                 // Hide the entire bulk actions row
                 bulkActionsContainer.style.display = 'none';
@@ -951,12 +1078,12 @@
             const count = checkedRows.size;
 
             if (showCheckedRows) {
-                showCheckedRowsLink.textContent = `Showing ${count} Check${count === 1 ? '' : 's'}`;
+                showCheckedRowsLink.textContent = `Showing ${count} checked`;
             } else {
                 if (count > 0) {
-                    showCheckedRowsLink.textContent = `Show ${count} Check${count === 1 ? '' : 's'}`;
+                    showCheckedRowsLink.textContent = `Show ${count} checked`;
                 } else {
-                    showCheckedRowsLink.textContent = 'Show Checks';
+                    showCheckedRowsLink.textContent = 'Show checked';
                 }
             }
         }
@@ -1032,6 +1159,18 @@
             if (currentSort.column === oldName) {
                 currentSort.column = newName;
             }
+
+            let viewChanged = false;
+            if (hiddenColumns.has(oldName)) {
+                hiddenColumns.delete(oldName);
+                hiddenColumns.add(newName);
+                viewChanged = true;
+            }
+            if (rankColumn === oldName) {
+                rankColumn = newName;
+                viewChanged = true;
+            }
+            if (viewChanged) saveViewState();
         }
 
         function commitHeaderEdit() {
@@ -1058,6 +1197,11 @@
                 displayData(currentData);
                 return;
             }
+            if (RESERVED_COLUMN_NAMES.includes(newName)) {
+                alert(`"${newName}" is reserved for the checkbox column. Please choose another name.`);
+                displayData(currentData);
+                return;
+            }
 
             currentHeaders[headerIndex] = newName;
             renameColumns(oldName, newName);
@@ -1080,18 +1224,6 @@
             updateUIVisibility();
         }
 
-        function toggleRankColumn() {
-            showRankColumn = !showRankColumn;
-            document.getElementById('toggleRankColumnLink').classList.toggle('active', showRankColumn);
-            if (showRankColumn) {
-                markAsAdjusted();
-            } else {
-                // Still update visibility when toggling off
-                updateUIVisibility();
-            }
-            displayData(currentData);
-        }
-
         function toggleCheckmarkColumn() {
             showCheckboxColumn = !showCheckboxColumn;
             document.getElementById('toggleCheckmarkColumnLink').classList.toggle('active', showCheckboxColumn);
@@ -1109,12 +1241,6 @@
             displayData(currentData);
         }
 
-        function toggleDragHandle() {
-            showDragHandle = !showDragHandle;
-            document.getElementById('toggleDragHandleLink').classList.toggle('active', showDragHandle);
-            displayData(currentData);
-        }
-
         function handleCustomCheckboxChangeByIndex(rowID, headerIndex, checkboxElem) {
             const columnName = currentHeaders[headerIndex];
             if (!columnName) return;
@@ -1123,20 +1249,20 @@
             const newValue = checkboxElem.checked ? 'TRUE' : 'FALSE';
 
             // Find and update the row in currentData
-            const currentRow = currentData.find(row => row.ID === rowID);
+            const currentRow = currentData.find(row => row[ROW_ID] === rowID);
             if (currentRow) {
                 currentRow[columnName] = newValue;
             }
 
             // Find and update the row in allData
-            const allRow = allData.find(row => row.ID === rowID);
+            const allRow = allData.find(row => row[ROW_ID] === rowID);
             if (allRow) {
                 allRow[columnName] = newValue;
             }
 
             // Update unfiltered data if it exists
             if (unfilteredData.length > 0) {
-                const unfilteredRow = unfilteredData.find(row => row.ID === rowID);
+                const unfilteredRow = unfilteredData.find(row => row[ROW_ID] === rowID);
                 if (unfilteredRow) {
                     unfilteredRow[columnName] = newValue;
                 }
@@ -1158,11 +1284,11 @@
                 }
             };
 
-            updateRowValue(currentData.find(row => row.ID === rowID));
-            updateRowValue(allData.find(row => row.ID === rowID));
+            updateRowValue(currentData.find(row => row[ROW_ID] === rowID));
+            updateRowValue(allData.find(row => row[ROW_ID] === rowID));
 
             if (unfilteredData.length > 0) {
-                updateRowValue(unfilteredData.find(row => row.ID === rowID));
+                updateRowValue(unfilteredData.find(row => row[ROW_ID] === rowID));
             }
 
             markAsAdjusted();
@@ -1177,7 +1303,7 @@
         function getEditableHeaderIndexes() {
             const indexes = [];
             currentHeaders.forEach((header, index) => {
-                if (isTextColumn(header)) {
+                if (isTextColumn(header) && !hiddenColumns.has(header)) {
                     indexes.push(index);
                 }
             });
@@ -1218,7 +1344,7 @@
             const columnName = currentHeaders[headerIndex];
             if (!columnName || !isTextColumn(columnName)) return;
 
-            const row = currentData.find(row => row.ID === rowID);
+            const row = currentData.find(row => row[ROW_ID] === rowID);
             const rawValue = row && row[columnName] !== undefined && row[columnName] !== null
                 ? String(row[columnName])
                 : '';
@@ -1274,7 +1400,7 @@
             const headerPosition = editableHeaderIndexes.indexOf(headerIndex);
             if (headerPosition === -1) return null;
 
-            const rowIndex = currentData.findIndex(row => row.ID === rowID);
+            const rowIndex = currentData.findIndex(row => row[ROW_ID] === rowID);
             if (rowIndex === -1) return null;
 
             let nextHeaderPosition = headerPosition + direction;
@@ -1291,20 +1417,20 @@
             if (nextRowIndex < 0 || nextRowIndex >= currentData.length) return null;
 
             return {
-                rowID: currentData[nextRowIndex].ID,
+                rowID: currentData[nextRowIndex][ROW_ID],
                 headerIndex: editableHeaderIndexes[nextHeaderPosition]
             };
         }
 
         function getVerticalEditableCell(rowID, headerIndex, direction) {
-            const rowIndex = currentData.findIndex(row => row.ID === rowID);
+            const rowIndex = currentData.findIndex(row => row[ROW_ID] === rowID);
             if (rowIndex === -1) return null;
 
             const nextRowIndex = rowIndex + direction;
             if (nextRowIndex < 0 || nextRowIndex >= currentData.length) return null;
 
             return {
-                rowID: currentData[nextRowIndex].ID,
+                rowID: currentData[nextRowIndex][ROW_ID],
                 headerIndex
             };
         }
@@ -1316,11 +1442,11 @@
                 }
             };
 
-            updateRowValue(currentData.find(row => row.ID === rowID));
-            updateRowValue(allData.find(row => row.ID === rowID));
+            updateRowValue(currentData.find(row => row[ROW_ID] === rowID));
+            updateRowValue(allData.find(row => row[ROW_ID] === rowID));
 
             if (unfilteredData.length > 0) {
-                updateRowValue(unfilteredData.find(row => row.ID === rowID));
+                updateRowValue(unfilteredData.find(row => row[ROW_ID] === rowID));
             }
         }
 
@@ -1378,9 +1504,9 @@
                     const currentRow = currentData[i];
                     if (currentRow) {
                         if (shouldSelect) {
-                            selectedRowIDs.add(currentRow.ID);
+                            selectedRowIDs.add(currentRow[ROW_ID]);
                         } else {
-                            selectedRowIDs.delete(currentRow.ID);
+                            selectedRowIDs.delete(currentRow[ROW_ID]);
                         }
                     }
                 }
@@ -1415,9 +1541,9 @@
                     const currentRow = currentData[i];
                     if (currentRow) {
                         if (shouldCheck) {
-                            checkedRows.add(currentRow.ID);
+                            checkedRows.add(currentRow[ROW_ID]);
                         } else {
-                            checkedRows.delete(currentRow.ID);
+                            checkedRows.delete(currentRow[ROW_ID]);
                         }
                     }
                 }
@@ -1441,7 +1567,7 @@
                         if (tableRow) {
                             tableRow.remove();
                             // Update currentData array to match
-                            currentData = currentData.filter(row => row.ID !== rowID);
+                            currentData = currentData.filter(row => row[ROW_ID] !== rowID);
                             // Update counters AFTER removing from checkedRows and currentData
                             updateUIVisibility();
                             updateRowCount();
@@ -1459,17 +1585,17 @@
 
         function toggleCheckAllNone() {
             // Check if all visible rows are checked
-            const allVisibleChecked = currentData.every(row => checkedRows.has(row.ID));
+            const allVisibleChecked = currentData.every(row => checkedRows.has(row[ROW_ID]));
 
             if (allVisibleChecked) {
                 // Uncheck all visible rows
                 currentData.forEach(row => {
-                    checkedRows.delete(row.ID);
+                    checkedRows.delete(row[ROW_ID]);
                 });
             } else {
                 // Check all visible rows
                 currentData.forEach(row => {
-                    checkedRows.add(row.ID);
+                    checkedRows.add(row[ROW_ID]);
                 });
             }
 
@@ -1480,7 +1606,7 @@
 
         function checkAll() {
             currentData.forEach(row => {
-                checkedRows.add(row.ID);
+                checkedRows.add(row[ROW_ID]);
             });
             displayData(currentData);
             updateUIVisibility();
@@ -1505,19 +1631,11 @@
                 return;
             }
 
-            // Remove checked rows from both currentData and allData
-            currentData = currentData.filter(row => !checkedRows.has(row.ID));
-            allData = allData.filter(row => !checkedRows.has(row.ID));
-
-            // Reassign IDs to maintain sequential numbering
-            currentData = currentData.map((row, index) => ({
-                ...row,
-                ID: index + 1
-            }));
-            allData = allData.map((row, index) => ({
-                ...row,
-                ID: index + 1
-            }));
+            // Remove checked rows from the full dataset. IDs are left alone: they only
+            // need to be unique, and renumbering them separately in a filtered view
+            // and in allData made the two disagree.
+            allData = allData.filter(row => !checkedRows.has(row[ROW_ID]));
+            checkedRows.forEach(id => selectedRowIDs.delete(id));
 
             // Clear checked rows since they've been deleted
             checkedRows.clear();
@@ -1527,6 +1645,7 @@
                 showCheckedRows = false;
                 document.getElementById('showCheckedRowsLink').classList.remove('active');
             }
+            rebuildView();
 
             // Mark as adjusted and trigger auto-save
             markAsAdjusted();
@@ -1550,7 +1669,9 @@
                     startX = e.pageX;
 
                     const th = handle.closest('th');
+                    freezeColumnWidths();
                     startWidth = th.offsetWidth;
+                    startTableWidth = document.getElementById('csvTable').offsetWidth;
 
                     document.body.style.cursor = 'col-resize';
                     document.body.style.userSelect = 'none';
@@ -1567,11 +1688,48 @@
             columnWidths[currentResizeColumn] = newWidth;
 
             // Update the column width immediately
-            const th = document.querySelector(`th[data-column="${currentResizeColumn}"]`);
+            const th = document.querySelector(`th[data-column="${CSS.escape(currentResizeColumn)}"]`);
             if (th) {
                 th.style.width = newWidth + 'px';
+                document.getElementById('csvTable').style.width = (startTableWidth + newWidth - startWidth) + 'px';
             }
         });
+
+        // With the default auto table layout (and width: 100%), a header's width is
+        // only a hint that cell content overrides, so resizing had no visible effect.
+        // Pin every column to an explicit width under table-layout: fixed instead.
+        function freezeColumnWidths() {
+            const table = document.getElementById('csvTable');
+            if (!table) return;
+            const ths = Array.from(table.querySelectorAll('thead tr:first-child th'));
+            if (ths.length === 0) return;
+            // Measure in natural layout so new or unresized columns keep their size
+            table.classList.remove('fixed-layout');
+            table.style.width = '';
+            ths.forEach(th => { if (!th.dataset.column || !columnWidths[th.dataset.column]) th.style.width = ''; });
+            const widths = ths.map(th => {
+                const stored = th.dataset.column && columnWidths[th.dataset.column];
+                // Round up (plus 1px slack) so fractional widths don't wrap content once frozen
+                return stored || Math.ceil(th.getBoundingClientRect().width) + 1;
+            });
+            ths.forEach((th, i) => { th.style.width = widths[i] + 'px'; });
+            table.style.width = widths.reduce((sum, w) => sum + w, 0) + 'px';
+            table.classList.add('fixed-layout');
+        }
+
+        // Re-apply saved widths after each render; with none saved, stay fluid.
+        function applyColumnWidths() {
+            const table = document.getElementById('csvTable');
+            if (!table) return;
+            const hasCustomWidths = currentHeaders && currentHeaders.some(h => columnWidths[h]);
+            // Hidden tables measure 0px; the next render or drag will apply widths
+            if (hasCustomWidths && table.offsetParent !== null) {
+                freezeColumnWidths();
+            } else {
+                table.classList.remove('fixed-layout');
+                table.style.width = '';
+            }
+        }
 
         document.addEventListener('mouseup', () => {
             if (isResizing) {
@@ -1688,7 +1846,7 @@
 
             if (showCheckedRows) {
                 // Only display rows that are checked
-                currentData = allData.filter(row => checkedRows.has(row.ID));
+                currentData = allData.filter(row => checkedRows.has(row[ROW_ID]));
                 displayData(currentData);
                 markAsAdjusted();
             } else {
@@ -1716,16 +1874,37 @@
                 currentFilter = '';
             }
 
-            // Restore all data
-            if (unfilteredData.length > 0) {
-                currentData = [...unfilteredData];
-                unfilteredData = [];
-            } else {
-                currentData = [...allData];
-            }
+            // Restore all data. allData is always complete and in the current order
+            // (sorts and row moves apply to it); unfilteredData can be stale.
+            currentData = [...allData];
+            unfilteredData = [];
 
             displayData(currentData);
             updateUIVisibility();
+        }
+
+        // Filter matches visible columns only: a row that matched on a hidden
+        // column would show nothing that explains why it's there
+        function rowMatchesFilter(row, filterText) {
+            return currentHeaders.some(header => {
+                if (hiddenColumns.has(header)) return false;
+                const value = row[header];
+                if (value === null || value === undefined) return false;
+                return String(value).toLowerCase().includes(filterText);
+            });
+        }
+
+        // Recompute the on-screen rows from allData (after rows move, are deleted,
+        // or the set of visible columns changes)
+        function rebuildView() {
+            if (showCheckedRows) {
+                currentData = allData.filter(row => checkedRows.has(row[ROW_ID]));
+            } else if (currentFilter) {
+                unfilteredData = [...allData];
+                currentData = allData.filter(row => rowMatchesFilter(row, currentFilter));
+            } else {
+                currentData = [...allData];
+            }
         }
 
         // Filter rows based on search term
@@ -1752,14 +1931,7 @@
             }
 
             // Filter data - search across all columns (always filter from allData to ensure we have complete dataset)
-            const filtered = allData.filter(row => {
-                // Check each column value
-                return currentHeaders.some(header => {
-                    const value = row[header];
-                    if (value === null || value === undefined) return false;
-                    return String(value).toLowerCase().includes(filterText);
-                });
-            });
+            const filtered = allData.filter(row => rowMatchesFilter(row, filterText));
 
             currentFilter = filterText;
             currentData = filtered;
@@ -1792,26 +1964,558 @@
             });
         }
 
-        // Drag-and-drop row reordering functionality
-        function handleDragStart(event, index) {
-            draggedRowIndex = index;
-            event.dataTransfer.effectAllowed = 'move';
+        // ---------- Row drag-and-drop ----------
+        // Only the ⠿ grip starts a drag: pointerdown on it makes its row draggable
+        // for that one gesture, so text in cells stays selectable.
+        const tableBodyEl = document.querySelector('.table-body');
+
+        function clearRowDropMarks() {
+            tableBodyEl.querySelectorAll('tr.row-drop-above, tr.row-drop-below')
+                .forEach(tr => tr.classList.remove('row-drop-above', 'row-drop-below'));
         }
 
-        function handleDragOver(event) {
+        function getRowDropTarget(event) {
+            const tr = event.target.closest && event.target.closest('tr[data-row-id]');
+            if (!tr || Number(tr.dataset.rowId) === draggedRowID) return null;
+            const rect = tr.getBoundingClientRect();
+            return { tr, below: event.clientY > rect.top + rect.height / 2 };
+        }
+
+        tableBodyEl.addEventListener('pointerdown', (event) => {
+            const grip = event.target.closest('td.drag-handle');
+            if (!grip) return;
+            if (editingCell) commitCellEdit();
+            armedGripRow = grip.closest('tr');
+            armedGripRow.draggable = true;
+        });
+
+        document.addEventListener('pointerup', () => {
+            if (armedGripRow && draggedRowID === null) armedGripRow.draggable = false;
+            armedGripRow = null;
+        });
+
+        tableBodyEl.addEventListener('dragstart', (event) => {
+            const tr = event.target.closest && event.target.closest('tr[data-row-id]');
+            if (!tr || !tr.draggable) return;
+            draggedRowID = Number(tr.dataset.rowId);
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', String(draggedRowID));
+            tr.classList.add('dragging-row');
+        });
+
+        tableBodyEl.addEventListener('dragend', (event) => {
+            const tr = event.target.closest && event.target.closest('tr[data-row-id]');
+            if (tr) {
+                tr.draggable = false;
+                tr.classList.remove('dragging-row');
+            }
+            draggedRowID = null;
+            armedGripRow = null;
+            clearRowDropMarks();
+        });
+
+        tableBodyEl.addEventListener('dragover', (event) => {
+            if (draggedRowID === null) return;
+            const target = getRowDropTarget(event);
+            if (!target) return;
             event.preventDefault();
             event.dataTransfer.dropEffect = 'move';
+            const cls = target.below ? 'row-drop-below' : 'row-drop-above';
+            if (!target.tr.classList.contains(cls)) {
+                clearRowDropMarks();
+                target.tr.classList.add(cls);
+            }
+        });
+
+        tableBodyEl.addEventListener('drop', (event) => {
+            if (draggedRowID === null) return;
+            const target = getRowDropTarget(event);
+            if (!target) return;
+            event.preventDefault();
+            clearRowDropMarks();
+            moveRow(draggedRowID, Number(target.tr.dataset.rowId), target.below);
+        });
+
+        // Moves happen in allData (the full, saved order), placed next to the drop
+        // target, so they work the same with a filter or "Show Checks" active.
+        function moveRow(fromID, toID, after) {
+            const fromIndex = allData.findIndex(row => row[ROW_ID] === fromID);
+            if (fromIndex === -1) return;
+            const [row] = allData.splice(fromIndex, 1);
+            let toIndex = allData.findIndex(row => row[ROW_ID] === toID);
+            if (toIndex === -1) {
+                allData.splice(fromIndex, 0, row);
+                return;
+            }
+            if (after) toIndex += 1;
+            allData.splice(toIndex, 0, row);
+
+            // The order is now hand-made, so no column is "sorted" anymore
+            currentSort = { column: null, ascending: true };
+            rankDirty = !rankOff && !(rankColumn && ranksMatchOrder());
+
+            rebuildView();
+            markAsAdjusted();
+            displayData(currentData);
+            triggerAutoSave();
+
+            const movedRow = tableBodyEl.querySelector(`tr[data-row-id="${row[ROW_ID]}"]`);
+            if (movedRow) movedRow.classList.add('row-just-moved');
         }
 
-        function handleDrop(event, index) {
-            event.preventDefault();
-            if (draggedRowIndex !== null && draggedRowIndex !== index) {
-                const draggedRow = currentData.splice(draggedRowIndex, 1)[0];
-                currentData.splice(index, 0, draggedRow);
-                markAsAdjusted();
+        // ---------- Renumbering ----------
+        // Columns whose non-empty values are all whole numbers can be renumbered
+        function rankCandidates() {
+            if (!currentHeaders) return [];
+            return currentHeaders.filter(header => {
+                if (columnTypes[header] === 'checkbox') return false;
+                let seen = 0;
+                for (const row of allData) {
+                    const value = String(row[header] ?? '').trim();
+                    if (!value) continue;
+                    if (!/^\d+$/.test(value)) return false;
+                    seen++;
+                }
+                return seen > 0;
+            });
+        }
+
+        // Keep the saved rank column if it still exists; else guess by name
+        function setRankDefault() {
+            if (rankColumn && currentHeaders && currentHeaders.includes(rankColumn)) return;
+            rankColumn = rankCandidates().find(h => /rank|order|position|^#$|^no\.?$|^num(ber)?$|^pos$/i.test(h)) || null;
+        }
+
+        function ranksMatchOrder() {
+            return allData.every((row, i) => String(row[rankColumn] ?? '').trim() === String(i + 1));
+        }
+
+        // Sorting also changes the saved row order; prompt only when there's a rank column to fix
+        function flagRankAfterSort() {
+            if (rankColumn && !rankOff && !ranksMatchOrder()) rankDirty = true;
+        }
+
+        let rankBarManual = false; // Opened from the Renumber button rather than by a move
+
+        function openRankBar(manual) {
+            if (!currentHeaders) return;
+            rankBarManual = !!manual;
+            rankDirty = true;
+            updateRankBar();
+        }
+
+        function updateRankBar() {
+            const bar = document.getElementById('rankBar');
+            const show = !!currentHeaders && rankDirty && (rankBarManual || !rankOff);
+            bar.style.display = show ? 'flex' : 'none';
+            if (!show) return;
+
+            const select = document.getElementById('rankColumnSelect');
+            const candidates = rankCandidates();
+            if (rankColumn && !candidates.includes(rankColumn)) candidates.unshift(rankColumn);
+            select.innerHTML = '';
+            candidates.forEach(header => {
+                const option = document.createElement('option');
+                option.value = header;
+                option.textContent = header + (hiddenColumns.has(header) ? ' (hidden)' : '');
+                select.appendChild(option);
+            });
+            const newOption = document.createElement('option');
+            newOption.value = '__new__';
+            newOption.textContent = 'a new "rank" column';
+            select.appendChild(newOption);
+            select.value = rankColumn && candidates.includes(rankColumn) ? rankColumn : '__new__';
+
+            document.getElementById('rankBarLead').textContent = rankBarManual ? 'Renumber' : 'Rows moved. Renumber';
+            const total = allData.length.toLocaleString();
+            const filtered = currentData.length !== allData.length ? ` (all ${total} rows, not just the ${currentData.length.toLocaleString()} shown)` : '';
+            document.getElementById('rankBarRange').textContent = `1–${total} top to bottom${filtered}?`;
+            document.getElementById('rankOffLink').textContent = rankOff ? 'Ask again after rows move' : 'Don\'t ask for this file';
+        }
+
+        function toggleRankOff() {
+            setRankOff(!rankOff);
+        }
+
+        function dismissRankBar() {
+            rankDirty = false;
+            rankBarManual = false;
+            updateRankBar();
+        }
+
+        function setRankOff(value) {
+            rankOff = value;
+            dismissRankBar();
+            saveViewState();
+            showToast(value
+                ? 'Won\'t ask to renumber this file. The Renumber button still works.'
+                : 'Will ask to renumber after rows move.');
+        }
+
+        function uniqueColumnName(base) {
+            const existing = new Set(currentHeaders);
+            let name = base;
+            let n = 2;
+            while (existing.has(name) || RESERVED_COLUMN_NAMES.includes(name)) name = `${base} ${n++}`;
+            return name;
+        }
+
+        function renumberRows() {
+            let key = document.getElementById('rankColumnSelect').value;
+            const previousRankColumn = rankColumn;
+            let created = false;
+
+            if (key === '__new__') {
+                key = uniqueColumnName('rank');
+                currentHeaders.unshift(key);
+                forEachRowObject(row => { row[key] = ''; });
+                created = true;
+            }
+
+            const before = new Map(allData.map(row => [row[ROW_ID], row[key]]));
+            const numbers = new Map(allData.map((row, i) => [row[ROW_ID], String(i + 1)]));
+            forEachRowObject(row => { if (numbers.has(row[ROW_ID])) row[key] = numbers.get(row[ROW_ID]); });
+
+            rankColumn = key;
+            rankDirty = false;
+            rankBarManual = false;
+            hasCustomHeaders = hasCustomHeaders || created;
+            markAsAdjusted();
+            displayData(currentData);
+            triggerAutoSave();
+            saveViewState();
+
+            showToast(`Numbered "${key}" 1–${allData.length.toLocaleString()} from top to bottom.`, 'Undo', () => {
+                if (created) {
+                    currentHeaders = currentHeaders.filter(h => h !== key);
+                    forEachRowObject(row => { delete row[key]; });
+                    delete columnWidths[key];
+                    if (currentSort.column === key) currentSort = { column: null, ascending: true };
+                } else {
+                    forEachRowObject(row => { if (before.has(row[ROW_ID])) row[key] = before.get(row[ROW_ID]) ?? ''; });
+                }
+                rankColumn = created ? previousRankColumn : key;
+                rankDirty = true;
                 displayData(currentData);
                 triggerAutoSave();
+                saveViewState();
+            });
+        }
+
+        // Rows can be separate objects in allData / currentData / unfilteredData
+        // (some edits copy them), so column-wide changes touch every distinct object
+        function forEachRowObject(fn) {
+            const seen = new Set();
+            [allData, currentData, unfilteredData].forEach(list => {
+                list.forEach(row => {
+                    if (!seen.has(row)) {
+                        seen.add(row);
+                        fn(row);
+                    }
+                });
+            });
+        }
+
+        // ---------- Hiding and deleting columns ----------
+        // Hiding only changes what the table shows; the column stays in the data,
+        // in auto-saves, and in exports (unless "Visible columns only" is picked)
+        function setColumnHidden(header, hidden) {
+            if (!currentHeaders.includes(header)) return;
+            if (hidden) {
+                hiddenColumns.add(header);
+                if (currentSort.column === header) {
+                    // Keep the order; just drop the indicator for a column you can't see
+                    currentSort = { column: null, ascending: true };
+                }
+            } else {
+                hiddenColumns.delete(header);
             }
+            if (editingCell) commitCellEdit();
+            rebuildView();
+            displayData(currentData);
+            updateUIVisibility();
+            saveViewState();
+        }
+
+        function showAllColumns() {
+            if (hiddenColumns.size === 0) return;
+            hiddenColumns.clear();
+            rebuildView();
+            displayData(currentData);
+            updateUIVisibility();
+            saveViewState();
+        }
+
+        // Drop view entries for columns that no longer exist
+        function pruneViewState() {
+            if (!currentHeaders) return;
+            const headers = new Set(currentHeaders);
+            hiddenColumns = new Set([...hiddenColumns].filter(h => headers.has(h)));
+            if (rankColumn && !headers.has(rankColumn)) rankColumn = null;
+        }
+
+        // Delete a column for real, with Undo
+        function deleteColumn(columnName) {
+            const columnIndex = currentHeaders.indexOf(columnName);
+            if (columnIndex === -1) return;
+            if (editingCell) commitCellEdit();
+
+            const values = new Map();
+            forEachRowObject(row => { values.set(row, row[columnName]); });
+            const saved = {
+                width: columnWidths[columnName],
+                type: columnTypes[columnName],
+                hidden: hiddenColumns.has(columnName),
+                wasRank: rankColumn === columnName,
+                sort: currentSort.column === columnName ? { ...currentSort } : null
+            };
+
+            currentHeaders.splice(columnIndex, 1);
+            forEachRowObject(row => { delete row[columnName]; });
+            delete columnWidths[columnName];
+            delete columnTypes[columnName];
+            hiddenColumns.delete(columnName);
+            if (saved.wasRank) {
+                rankColumn = null;
+                setRankDefault();
+            }
+            if (saved.sort) currentSort = { column: null, ascending: true };
+
+            rebuildView();
+            markAsAdjusted();
+            displayData(currentData);
+            triggerAutoSave();
+            saveViewState();
+
+            showToast(`Deleted the "${columnName}" column.`, 'Undo', () => {
+                if (currentHeaders.includes(columnName)) return;
+                currentHeaders.splice(Math.min(columnIndex, currentHeaders.length), 0, columnName);
+                forEachRowObject(row => { row[columnName] = values.has(row) ? values.get(row) : ''; });
+                if (saved.width) columnWidths[columnName] = saved.width;
+                if (saved.type) columnTypes[columnName] = saved.type;
+                if (saved.hidden) hiddenColumns.add(columnName);
+                if (saved.wasRank) rankColumn = columnName;
+                if (saved.sort) currentSort = saved.sort;
+                rebuildView();
+                displayData(currentData);
+                updateUIVisibility();
+                triggerAutoSave();
+                saveViewState();
+            });
+        }
+
+        // ---------- Column tray ----------
+        function renderColumnTray() {
+            const chips = document.getElementById('columnTrayChips');
+            if (!chips || !currentHeaders) return;
+            chips.innerHTML = '';
+
+            currentHeaders.forEach((header, index) => {
+                const hidden = hiddenColumns.has(header);
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'column-chip' + (hidden ? ' off' : '');
+                chip.draggable = true;
+                chip.dataset.headerIndex = index;
+                chip.setAttribute('aria-pressed', String(!hidden));
+                chip.title = (hidden ? 'Hidden: click to show' : 'Click to hide') + ' • Drag to reorder • Right-click to rename or delete';
+                const grip = document.createElement('span');
+                grip.className = 'chip-grip';
+                grip.setAttribute('aria-hidden', 'true');
+                grip.textContent = '⋮⋮';
+                const name = document.createElement('span');
+                name.textContent = header;
+                chip.append(grip, name);
+
+                chip.addEventListener('click', () => {
+                    if (columnDragJustEnded) return;
+                    setColumnHidden(header, !hiddenColumns.has(header));
+                });
+                chip.addEventListener('contextmenu', (event) => openColumnMenu(event, index));
+                chip.addEventListener('dragstart', (event) => {
+                    draggedHeaderIndex = index;
+                    isColumnDragging = true;
+                    event.dataTransfer.effectAllowed = 'move';
+                    event.dataTransfer.setData('text/plain', String(index));
+                    chip.classList.add('dragging-chip');
+                });
+                chip.addEventListener('dragend', () => {
+                    chip.classList.remove('dragging-chip');
+                    clearChipDropMarks();
+                    clearColumnDropTargets();
+                    isColumnDragging = false;
+                    draggedHeaderIndex = null;
+                });
+                chip.addEventListener('dragover', (event) => {
+                    if (draggedHeaderIndex === null || draggedHeaderIndex === index) return;
+                    event.preventDefault();
+                    clearChipDropMarks();
+                    chip.classList.add(draggedHeaderIndex < index ? 'drop-after' : 'drop-before');
+                });
+                chip.addEventListener('dragleave', (event) => {
+                    if (!chip.contains(event.relatedTarget)) chip.classList.remove('drop-before', 'drop-after');
+                });
+                chip.addEventListener('drop', (event) => {
+                    if (draggedHeaderIndex === null || draggedHeaderIndex === index) return;
+                    event.preventDefault();
+                    clearChipDropMarks();
+                    reorderColumns(draggedHeaderIndex, index);
+                });
+                chips.appendChild(chip);
+            });
+
+            document.getElementById('showAllColumnsLink').style.display = hiddenColumns.size > 0 ? 'inline-block' : 'none';
+        }
+
+        function clearChipDropMarks() {
+            document.querySelectorAll('.column-chip.drop-before, .column-chip.drop-after')
+                .forEach(chip => chip.classList.remove('drop-before', 'drop-after'));
+        }
+
+        // ---------- Column menu (right-click a header or chip) ----------
+        let columnMenuHeader = null;
+        let columnMenuDeleteArmed = null;
+
+        function openColumnMenu(event, index) {
+            const header = currentHeaders?.[index];
+            if (!header) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (editingCell) commitCellEdit();
+
+            columnMenuHeader = header;
+            disarmColumnMenuDelete();
+            document.getElementById('columnMenuTitle').textContent = header;
+            document.getElementById('columnMenuHide').textContent = hiddenColumns.has(header) ? 'Show column' : 'Hide column';
+
+            const menu = document.getElementById('columnMenu');
+            menu.style.display = 'block';
+            const width = menu.offsetWidth;
+            const height = menu.offsetHeight;
+            menu.style.left = Math.max(4, Math.min(event.clientX, window.innerWidth - width - 4)) + 'px';
+            menu.style.top = Math.max(4, Math.min(event.clientY, window.innerHeight - height - 4)) + 'px';
+        }
+
+        function closeColumnMenu() {
+            document.getElementById('columnMenu').style.display = 'none';
+            columnMenuHeader = null;
+            disarmColumnMenuDelete();
+        }
+
+        function disarmColumnMenuDelete() {
+            clearTimeout(columnMenuDeleteArmed);
+            columnMenuDeleteArmed = null;
+            const button = document.getElementById('columnMenuDelete');
+            button.textContent = 'Delete column';
+            button.classList.remove('armed');
+        }
+
+        document.getElementById('columnMenuRename').addEventListener('click', () => {
+            const header = columnMenuHeader;
+            closeColumnMenu();
+            if (!header) return;
+            if (hiddenColumns.has(header)) {
+                // Renaming happens in the header, so bring the column back first
+                hiddenColumns.delete(header);
+                saveViewState();
+            }
+            startHeaderEdit(currentHeaders.indexOf(header));
+        });
+
+        document.getElementById('columnMenuHide').addEventListener('click', () => {
+            const header = columnMenuHeader;
+            closeColumnMenu();
+            if (header) setColumnHidden(header, !hiddenColumns.has(header));
+        });
+
+        // Two clicks to delete; Undo in the toast afterwards
+        document.getElementById('columnMenuDelete').addEventListener('click', () => {
+            const button = document.getElementById('columnMenuDelete');
+            if (!columnMenuDeleteArmed) {
+                button.textContent = 'Click again to delete';
+                button.classList.add('armed');
+                columnMenuDeleteArmed = setTimeout(disarmColumnMenuDelete, 3000);
+                return;
+            }
+            const header = columnMenuHeader;
+            closeColumnMenu();
+            if (header) deleteColumn(header);
+        });
+
+        document.addEventListener('pointerdown', (event) => {
+            const menu = document.getElementById('columnMenu');
+            if (menu.style.display !== 'none' && !menu.contains(event.target)) closeColumnMenu();
+        }, true);
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && document.getElementById('columnMenu').style.display !== 'none') closeColumnMenu();
+        });
+        window.addEventListener('scroll', () => {
+            if (document.getElementById('columnMenu').style.display !== 'none') closeColumnMenu();
+        }, true);
+
+        // ---------- Toast (with optional Undo) ----------
+        let toastTimeout = null;
+        function showToast(message, actionLabel, action) {
+            const toast = document.getElementById('toast');
+            const button = document.getElementById('toastAction');
+            document.getElementById('toastMessage').textContent = message;
+            if (actionLabel) {
+                button.textContent = actionLabel;
+                button.style.display = '';
+                button.onclick = () => {
+                    toast.style.display = 'none';
+                    action();
+                };
+            } else {
+                button.style.display = 'none';
+                button.onclick = null;
+            }
+            toast.style.display = 'flex';
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => { toast.style.display = 'none'; }, 7000);
+        }
+
+        // ---------- View settings persistence (per saved file) ----------
+        function getViewState() {
+            return {
+                hiddenColumns: [...hiddenColumns],
+                rankColumn: rankColumn,
+                rankOff: rankOff
+            };
+        }
+
+        async function fetchViewState(filename) {
+            try {
+                const response = await fetch(`api/view/${encodeURIComponent(filename)}`);
+                const data = await response.json();
+                return data.success && data.view ? data.view : null;
+            } catch (error) {
+                console.error('Error loading view settings:', error);
+                return null;
+            }
+        }
+
+        // Debounced; only saved files have somewhere to keep view settings
+        // The view settings on screen belong to `filename` only while it's loaded;
+        // a send for a file that's no longer loaded is dropped (see flushPendingSaves)
+        let pendingViewSend = null;
+        function saveViewState({ immediate = false } = {}) {
+            if (!currentSavedFilename || fileLoadInProgress) return Promise.resolve();
+            clearTimeout(viewSaveTimeout);
+            const filename = currentSavedFilename;
+            const send = () => {
+                pendingViewSend = null;
+                if (filename !== currentSavedFilename || fileLoadInProgress) return Promise.resolve();
+                return fetch(`api/view/${encodeURIComponent(filename)}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ view: getViewState() })
+                }).catch(error => console.error('Error saving view settings:', error));
+            };
+            if (immediate) return send();
+            pendingViewSend = send;
+            viewSaveTimeout = setTimeout(send, 400);
+            return Promise.resolve();
         }
 
         // Sorting functionality
@@ -1828,8 +2532,8 @@
             const sortFunction = (a, b) => {
                 // Special handling for "Checked" column - sort by checkbox state
                 if (column === 'Checked') {
-                    const isAChecked = checkedRows.has(a.ID);
-                    const isBChecked = checkedRows.has(b.ID);
+                    const isAChecked = checkedRows.has(a[ROW_ID]);
+                    const isBChecked = checkedRows.has(b[ROW_ID]);
 
                     if (isAChecked === isBChecked) return 0;
                     if (isAChecked && !isBChecked) return currentSort.ascending ? -1 : 1;
@@ -1848,10 +2552,11 @@
             allData.sort(sortFunction);
 
             markAsAdjusted();
+            flagRankAfterSort();
 
             // If showing only checked rows, re-filter after sorting
             if (showCheckedRows) {
-                const filteredData = allData.filter(row => checkedRows.has(row.ID));
+                const filteredData = allData.filter(row => checkedRows.has(row[ROW_ID]));
                 displayData(filteredData);
             } else {
                 displayData(currentData);
@@ -1871,41 +2576,39 @@
             showExportDialog();
         }
 
-        function generateCSVContent(useFullData = false) {
+        // useFullData: every row (auto-save/Save); otherwise the rows on screen.
+        // visibleOnly: leave hidden columns out (manual export only; saves always keep them).
+        function generateCSVContent(useFullData = false, visibleOnly = false) {
             // Build CSV content
             let csvContent = '';
+            const quote = value => `"${String(value).replace(/"/g, '""')}"`;
+            const exportHeaders = visibleOnly
+                ? currentHeaders.filter(h => !hiddenColumns.has(h))
+                : currentHeaders;
 
             // Add headers
             let headers = [];
-            if (showRankColumn) {
-                headers.push('Rank');
-            }
             if (showCheckboxColumn) {
                 headers.push('Checked');
             }
-            headers = headers.concat(currentHeaders);
-            csvContent += headers.map(h => `"${h}"`).join(',') + '\n';
+            headers = headers.concat(exportHeaders);
+            csvContent += headers.map(quote).join(',') + '\n';
 
             // Determine which data to export
             // When useFullData is true (auto-save), always use allData to preserve complete dataset
             // When exporting manually, use currentData which may be filtered
-            const dataToExport = useFullData ? allData : (showCheckedRows ? currentData : currentData);
+            const dataToExport = useFullData ? allData : currentData;
 
-            dataToExport.forEach((row, index) => {
+            dataToExport.forEach(row => {
                 let rowData = [];
-
-                // Add rank if enabled
-                if (showRankColumn) {
-                    rowData.push(index + 1);
-                }
 
                 // Add checked state if checkboxes enabled
                 if (showCheckboxColumn) {
-                    rowData.push(checkedRows.has(row.ID) ? 'TRUE' : 'FALSE');
+                    rowData.push(checkedRows.has(row[ROW_ID]) ? 'TRUE' : 'FALSE');
                 }
 
                 // Add all other columns
-                currentHeaders.forEach(header => {
+                exportHeaders.forEach(header => {
                     const value = row[header];
                     // Escape quotes and wrap in quotes if contains comma, quote, or newline
                     const stringValue = value !== null && value !== undefined ? String(value) : '';
@@ -1919,8 +2622,8 @@
             return csvContent;
         }
 
-        function downloadCSV() {
-            const csvContent = generateCSVContent();
+        function downloadCSV(visibleOnly = false) {
+            const csvContent = generateCSVContent(false, visibleOnly);
 
             // Create download link
             const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -2163,10 +2866,10 @@
                     <thead>
                         <tr>
                             <th class="sortable" onclick="sortSavedFiles('filename')">Filename ${sortIndicator('filename')}</th>
-                            <th class="sortable" onclick="sortSavedFiles('size')">Size ${sortIndicator('size')}</th>
-                            <th class="sortable" onclick="sortSavedFiles('lastModified')">Last Modified ${sortIndicator('lastModified')}</th>
+                            <th class="sortable num" onclick="sortSavedFiles('size')">Size ${sortIndicator('size')}</th>
+                            <th class="sortable" onclick="sortSavedFiles('lastModified')">Modified ${sortIndicator('lastModified')}</th>
                             ${showMatchColumn ? '<th>Matches</th>' : ''}
-                            <th>Actions</th>
+                            <th class="actions-col"><span class="visually-hidden">Actions</span></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -2183,12 +2886,12 @@
                             <input type="text" class="filename-input" id="input-${file.filename}"
                                    value="${file.filename}" style="display: none;">
                         </td>
-                        <td>${size}</td>
+                        <td class="num">${size}</td>
                         <td>${date}</td>
                         ${showMatchColumn ? `<td class="saved-files-match-count">${matchCount}</td>` : ''}
                         <td>
                             <div class="file-actions">
-                                <button class="file-action-btn" onclick="loadSavedFile('${file.filename}', '${file.id || ''}')">Load</button>
+                                <button class="file-action-btn primary" onclick="loadSavedFile('${file.filename}', '${file.id || ''}')">Load</button>
                                 ${file.id ? `<button class="file-action-btn" onclick="copyPermalink('${file.id}', this)" title="Copy permalink">Link</button>` : ''}
                                 <button class="file-action-btn" onclick="startRename('${file.filename}')">Rename</button>
                                 <button class="file-action-btn delete" onclick="deleteSavedFile('${file.filename}')">Delete</button>
@@ -2286,7 +2989,15 @@
 
         async function loadSavedFile(filename, fileId = null) {
             try {
-                const response = await fetch(`api/file/${encodeURIComponent(filename)}`);
+                // Finish saving the current file before its data is replaced
+                await flushPendingSaves();
+
+
+                // Fetch the file and its view settings (hidden columns, rank column) together
+                const [response, view] = await Promise.all([
+                    fetch(`api/file/${encodeURIComponent(filename)}`),
+                    fetchViewState(filename)
+                ]);
                 if (!response.ok) {
                     throw new Error('Failed to load file');
                 }
@@ -2296,7 +3007,7 @@
 
                 // Reset header state when loading a saved file
                 hasCustomHeaders = false;
-                rawFileData = [];
+                pendingViewState = view || { hiddenColumns: [], rankColumn: null, rankOff: false };
 
                 // Track which saved file is loaded for auto-save
                 currentSavedFilename = filename;
@@ -2355,6 +3066,11 @@
             }
 
             try {
+                // Pending saves are addressed to the old name; write them first
+                if (currentSavedFilename === oldFilename) {
+                    await flushPendingSaves();
+                }
+
                 const response = await fetch(`api/rename/${encodeURIComponent(oldFilename)}`, {
                     method: 'PUT',
                     headers: {
@@ -2374,6 +3090,7 @@
                 // Keep auto-save pointed at the file if it's the one loaded
                 if (currentSavedFilename === oldFilename) {
                     currentSavedFilename = data.newFilename;
+                    if (notesFilename === oldFilename) notesFilename = data.newFilename;
                     currentFilename = data.newFilename;
                     document.getElementById('currentFilename').textContent = data.newFilename;
                 }
@@ -2429,7 +3146,7 @@
             const dialog = document.createElement('div');
             dialog.className = 'export-dialog';
             dialog.innerHTML = `
-                <div style="margin-bottom: 10px; font-weight: bold;">Export CSV</div>
+                <div class="dialog-title">Export CSV</div>
                 <div style="margin-bottom: 10px;">
                     <label style="display: block; margin-bottom: 5px; cursor: pointer;">
                         <input type="radio" name="exportType" value="download" checked style="margin-right: 5px;">
@@ -2440,9 +3157,16 @@
                         Save to server
                     </label>
                 </div>
+                ${hiddenColumns.size > 0 ? `
+                <div style="margin-bottom: 10px;">
+                    <label style="display: block; cursor: pointer;" title="Hidden columns are kept unless you tick this">
+                        <input type="checkbox" id="exportVisibleOnly" style="margin-right: 5px;">
+                        Visible columns only (leave out ${hiddenColumns.size} hidden)
+                    </label>
+                </div>` : ''}
                 <div class="export-dialog-buttons">
-                    <button class="file-action-btn" onclick="closeExportDialog()">Cancel</button>
-                    <button class="file-action-btn" onclick="handleExport()" style="background: #e8eaf6; font-weight: bold;">Export</button>
+                    <button class="btn" onclick="closeExportDialog()">Cancel</button>
+                    <button class="btn btn-primary" onclick="handleExport()">Export</button>
                 </div>
             `;
 
@@ -2462,13 +3186,14 @@
 
         async function handleExport() {
             const exportType = document.querySelector('input[name="exportType"]:checked').value;
+            const visibleOnly = !!document.getElementById('exportVisibleOnly')?.checked;
 
             closeExportDialog();
 
             if (exportType === 'download') {
-                downloadCSV();
+                downloadCSV(visibleOnly);
             } else if (exportType === 'save') {
-                await saveToServer();
+                await saveToServer(visibleOnly);
             }
         }
 
@@ -2497,7 +3222,7 @@
                     // Show brief success message
                     const saveLink = document.getElementById('saveLink');
                     const originalText = saveLink.textContent;
-                    saveLink.textContent = 'Saved!';
+                    saveLink.textContent = 'Saved';
                     setTimeout(() => {
                         saveLink.textContent = originalText;
                     }, 1500);
@@ -2510,8 +3235,23 @@
             }
         }
 
-        async function saveToServer() {
-            let filename = prompt('Enter a filename for the saved CSV:', `csv_export_${new Date().toISOString().slice(0, 10)}`);
+        // Mirrors sanitizeFilename() in server.js, to compare names the way the server stores them
+        function toSavedFilename(name) {
+            return String(name || '').trim().replace(/[^a-zA-Z0-9._-]/g, '_');
+        }
+
+        async function saveToServer(visibleOnly = false) {
+            // A filtered, checks-only, or visible-columns-only copy is a snapshot:
+            // auto-save writes every row and column, so it can't stay linked
+            const wasFullData = currentFilter === '' && !showCheckedRows && !(visibleOnly && hiddenColumns.size > 0);
+
+            // Suggest the working CSV's own name for a full save; a snapshot gets a
+            // different name so accepting the default doesn't replace the full file
+            const baseName = currentSavedFilename || currentFilename || `csv_export_${new Date().toISOString().slice(0, 10)}`;
+            const suggestedName = wasFullData
+                ? baseName
+                : `${baseName.replace(/\.(csv|tsv|txt)$/i, '')}-subset.csv`;
+            let filename = prompt('Enter a filename for the saved CSV:', suggestedName);
 
             if (!filename) {
                 return; // User cancelled
@@ -2522,19 +3262,37 @@
                 filename = filename + '.csv';
             }
 
-            const wasFullData = currentFilter === '' && !showCheckedRows;
-            const csvContent = generateCSVContent();
+            const targetName = toSavedFilename(filename);
+            const isOpenFile = !!currentSavedFilename && targetName === currentSavedFilename;
+
+            // Write pending edits to the open file before anything is relinked
+            await flushPendingSaves();
+
+            const csvContent = generateCSVContent(false, visibleOnly);
             const blob = new Blob([csvContent], { type: 'text/csv' });
             const file = new File([blob], filename, { type: 'text/csv' });
 
-            const formData = new FormData();
-            formData.append('file', file);
-
-            try {
-                const response = await fetch('api/upload', {
+            // The server refuses to replace an existing file unless asked to
+            const upload = (overwrite) => {
+                const formData = new FormData();
+                formData.append('file', file);
+                return fetch(`api/upload${overwrite ? '?overwrite=1' : ''}`, {
                     method: 'POST',
                     body: formData
                 });
+            };
+
+            try {
+                // Saving the full data over the open file is just a save: no prompt
+                let response = await upload(isOpenFile && wasFullData);
+
+                if (response.status === 409) {
+                    const message = isOpenFile
+                        ? `"${targetName}" is the file you have open. Replacing it with only the ${currentData.length.toLocaleString()} rows${visibleOnly && hiddenColumns.size > 0 ? ' and visible columns' : ''} shown will remove everything else from it.\n\nReplace it anyway?`
+                        : `A saved file named "${targetName}" already exists.\n\nReplace it?`;
+                    if (!confirm(message)) return;
+                    response = await upload(true);
+                }
 
                 const data = await response.json();
 
@@ -2544,6 +3302,15 @@
                 }
 
                 alert('File saved successfully!');
+
+                // The open file now holds only the snapshot: unlink it, or the next
+                // auto-save would write every row back over what was just saved
+                if (isOpenFile && !wasFullData) {
+                    currentSavedFilename = null;
+                    setPermalink(null);
+                    hideNotes();
+                    updateUIVisibility();
+                }
 
                 // Link the current data to the newly saved file so later edits
                 // (and notes) auto-save to it. Only when the full dataset was
@@ -2556,6 +3323,7 @@
                     document.getElementById('saveLink').style.display = 'inline-block';
                     document.getElementById('exportCSVLink').textContent = 'Export';
                     setPermalink(data.id);
+                    await saveViewState({ immediate: true });
                     await loadNotes(data.filename);
                 }
 
@@ -2641,13 +3409,13 @@
             `;
 
             dialog.innerHTML = `
-                <div style="margin-bottom: 10px; font-weight: bold;">Delete Rows or Columns</div>
+                <div class="dialog-title">Delete Rows or Columns</div>
                 <div style="margin-bottom: 10px;">
                     ${optionsHTML}
                 </div>
                 <div class="export-dialog-buttons">
-                    <button class="file-action-btn" onclick="closeDeleteDialog()">Cancel</button>
-                    <button class="file-action-btn" onclick="handleDelete()" style="background: #ffebee; font-weight: bold;">Delete</button>
+                    <button class="btn" onclick="closeDeleteDialog()">Cancel</button>
+                    <button class="btn btn-danger-solid" onclick="handleDelete()">Delete</button>
                 </div>
             `;
 
@@ -2696,12 +3464,12 @@
             }
 
             // Remove selected rows from both currentData and allData
-            currentData = currentData.filter(row => !selectedRowIDs.has(row.ID));
-            allData = allData.filter(row => !selectedRowIDs.has(row.ID));
+            currentData = currentData.filter(row => !selectedRowIDs.has(row[ROW_ID]));
+            allData = allData.filter(row => !selectedRowIDs.has(row[ROW_ID]));
 
             // Also remove from unfilteredData if it exists
             if (unfilteredData.length > 0) {
-                unfilteredData = unfilteredData.filter(row => !selectedRowIDs.has(row.ID));
+                unfilteredData = unfilteredData.filter(row => !selectedRowIDs.has(row[ROW_ID]));
             }
 
             // Remove from checked rows if any were checked
@@ -2733,19 +3501,19 @@
                 columnsHTML += `
                     <label style="display: block; margin-bottom: 5px; cursor: pointer;">
                         <input type="radio" name="columnToDelete" value="${index}" ${index === 0 ? 'checked' : ''} style="margin-right: 5px;">
-                        ${header}
+                        ${escapeHtml(header)}${hiddenColumns.has(header) ? ' <span class="muted">(hidden)</span>' : ''}
                     </label>
                 `;
             });
 
             dialog.innerHTML = `
-                <div style="margin-bottom: 10px; font-weight: bold;">Select Column to Delete</div>
+                <div class="dialog-title">Select Column to Delete</div>
                 <div style="margin-bottom: 10px; max-height: 300px; overflow-y: auto;">
                     ${columnsHTML}
                 </div>
                 <div class="export-dialog-buttons">
-                    <button class="file-action-btn" onclick="closeDeleteDialog()">Cancel</button>
-                    <button class="file-action-btn" onclick="deleteSelectedColumn()" style="background: #ffebee; font-weight: bold;">Delete Column</button>
+                    <button class="btn" onclick="closeDeleteDialog()">Cancel</button>
+                    <button class="btn btn-danger-solid" onclick="deleteSelectedColumn()">Delete Column</button>
                 </div>
             `;
 
@@ -2757,55 +3525,10 @@
 
         function deleteSelectedColumn() {
             const selectedIndex = document.querySelector('input[name="columnToDelete"]:checked').value;
-            const columnIndex = parseInt(selectedIndex);
-            const columnName = currentHeaders[columnIndex];
-
-            if (!confirm(`Are you sure you want to delete the column "${columnName}"? This cannot be undone.`)) {
-                closeDeleteDialog();
-                return;
-            }
-
+            const columnName = currentHeaders[parseInt(selectedIndex, 10)];
             closeDeleteDialog();
-
-            // Remove the column from headers
-            currentHeaders.splice(columnIndex, 1);
-
-            // Remove the column from all data
-            currentData = currentData.map(row => {
-                const newRow = { ...row };
-                delete newRow[columnName];
-                return newRow;
-            });
-
-            allData = allData.map(row => {
-                const newRow = { ...row };
-                delete newRow[columnName];
-                return newRow;
-            });
-
-            // Remove from unfiltered data if it exists
-            if (unfilteredData.length > 0) {
-                unfilteredData = unfilteredData.map(row => {
-                    const newRow = { ...row };
-                    delete newRow[columnName];
-                    return newRow;
-                });
-            }
-
-            // Remove from column widths
-            if (columnWidths[columnName]) {
-                delete columnWidths[columnName];
-            }
-
-            // Remove from column types
-            if (columnTypes[columnName]) {
-                delete columnTypes[columnName];
-            }
-
-            // Mark as adjusted and trigger auto-save
-            markAsAdjusted();
-            displayData(currentData);
-            triggerAutoSave();
+            // Deleting offers Undo in a toast (see deleteColumn), so no confirm() here
+            if (columnName !== undefined) deleteColumn(columnName);
         }
 
         // Add header functionality
@@ -2814,21 +3537,22 @@
             overlay.className = 'export-dialog-overlay';
             overlay.id = 'headerDialogOverlay';
 
-            const firstRow = rawFileData[0] || [];
-            const secondRow = rawFileData.length > 1 ? rawFileData[1] : null;
-            const firstRowValues = firstRow.join(', ');
-            const secondRowValues = secondRow ? secondRow.join(', ') : '';
+            // Preview what's on screen now (live data, current column and row order)
+            const truncate = (text) => text.length > 80 ? text.substring(0, 80) + '...' : text;
+            const firstRowValues = currentHeaders.join(', ');
+            const secondRow = allData.length > 0 ? allData[0] : null;
+            const secondRowValues = secondRow ? currentHeaders.map(h => secondRow[h] ?? '').join(', ') : '';
             const keepFirstRowChecked = !hasCustomHeaders;
 
             const dialog = document.createElement('div');
             dialog.className = 'export-dialog';
             dialog.innerHTML = `
-                <div style="margin-bottom: 10px; font-weight: bold;">Change Headers</div>
-                <div style="margin-bottom: 10px; font-size: 11px; color: #666;">
-                    Current headers: ${firstRowValues.substring(0, 80)}${firstRowValues.length > 80 ? '...' : ''}
+                <div class="dialog-title">Change Headers</div>
+                <div class="dialog-note">
+                    Current headers: ${escapeHtml(truncate(firstRowValues))}
                 </div>
-                ${secondRow ? `<div style="margin-bottom: 10px; font-size: 11px; color: #666;">
-                    First data row: ${secondRowValues.substring(0, 80)}${secondRowValues.length > 80 ? '...' : ''}
+                ${secondRow ? `<div class="dialog-note">
+                    First data row: ${escapeHtml(truncate(secondRowValues))}
                 </div>` : ''}
                 <div style="margin-bottom: 10px;">
                     <label style="display: block; margin-bottom: 5px; cursor: pointer;">
@@ -2839,14 +3563,14 @@
                         <input type="radio" name="headerType" value="custom" ${!secondRow ? 'checked' : ''} style="margin-right: 5px;">
                         Enter custom headers
                     </label>
-                    <label style="display: block; margin-left: 20px; font-size: 11px; color: #666; cursor: pointer;">
+                    <label class="dialog-sub-option">
                         <input type="checkbox" id="keepFirstRowAsData" ${keepFirstRowChecked ? 'checked' : ''} style="margin-right: 5px;">
                         Keep existing first row as data (insert headers above)
                     </label>
                 </div>
                 <div class="export-dialog-buttons">
-                    <button class="file-action-btn" onclick="closeHeaderDialog()">Cancel</button>
-                    <button class="file-action-btn" onclick="applyHeaders()" style="background: #e8eaf6; font-weight: bold;">Apply</button>
+                    <button class="btn" onclick="closeHeaderDialog()">Cancel</button>
+                    <button class="btn btn-primary" onclick="applyHeaders()">Apply</button>
                 </div>
             `;
 
@@ -2881,81 +3605,118 @@
                 && document.getElementById('keepFirstRowAsData')?.checked;
 
             closeHeaderDialog();
+            if (editingCell) commitCellEdit();
+
+            // Always work from allData (every row, current order, current edits),
+            // never from the filtered view or the file as it was first loaded
+            const oldHeaders = [...currentHeaders];
+            let newHeaders;
+            let rows = allData;
+            let headerRowID = null;
 
             if (headerType === 'second-row') {
-                // Use second row as headers (shift data up one row)
-                currentHeaders = rawFileData[1];
-                currentData = rawFileData.slice(2);
+                // The first data row becomes the headers (shift data up one row)
+                if (allData.length === 0) return;
+                const headerRow = allData[0];
+                newHeaders = oldHeaders.map(h => headerRow[h]);
+                headerRowID = headerRow[ROW_ID];
+                rows = allData.slice(1);
             } else if (headerType === 'custom') {
-                // Prompt for custom headers - use current headers length (already has Checked/Rank stripped)
-                const numberOfColumns = currentHeaders.length;
-                const newHeadersPrompt = `Enter ${numberOfColumns} column headers separated by commas:`;
-                const newHeadersInput = prompt(newHeadersPrompt);
+                const numberOfColumns = oldHeaders.length;
+                const newHeadersInput = prompt(`Enter ${numberOfColumns} column headers separated by commas:`);
+                if (!newHeadersInput) return; // User cancelled
 
-                if (newHeadersInput) {
-                    const newHeaders = newHeadersInput.split(',').map(h => h.trim());
-                    if (newHeaders.length === numberOfColumns) {
-                        // Convert current data objects back to arrays using old headers order
-                        const oldHeaders = [...currentHeaders]; // Save old headers
-                        const dataRows = currentData.map(row => {
-                            if (Array.isArray(row)) {
-                                return row;
-                            }
-                            return oldHeaders.map(header => row[header]);
-                        });
-
-                        if (keepFirstRowAsData) {
-                            dataRows.unshift(oldHeaders);
-                        }
-
-                        currentHeaders = newHeaders;
-                        currentData = dataRows;
-                    } else {
-                        alert(`Please provide exactly ${numberOfColumns} headers. You provided ${newHeaders.length}.`);
-                        return;
-                    }
-                } else {
-                    return; // User cancelled
+                newHeaders = newHeadersInput.split(',').map(h => h.trim());
+                if (newHeaders.length !== numberOfColumns) {
+                    alert(`Please provide exactly ${numberOfColumns} headers. You provided ${newHeaders.length}.`);
+                    return;
                 }
+            } else {
+                return;
             }
 
-            // Check if headers include "Checked" or "Rank" columns (from raw data)
-            // These should be UI state, not data columns
-            const checkedColumnIndex = currentHeaders.indexOf('Checked');
-            const rankColumnIndex = currentHeaders.indexOf('Rank');
+            // Blank, duplicate, or reserved names would merge or drop columns
+            newHeaders = normalizeHeaders(newHeaders);
 
-            // Strip out Checked/Rank columns if present (when using second-row option)
-            if (checkedColumnIndex !== -1 || rankColumnIndex !== -1) {
-                // Remove from headers
-                currentHeaders = currentHeaders.filter(h => h !== 'Checked' && h !== 'Rank');
-
-                // Remove from data
-                currentData = currentData.map(row => {
-                    if (Array.isArray(row)) {
-                        // If row is still array (from rawFileData), filter by index
-                        return row.filter((_, i) => i !== checkedColumnIndex && i !== rankColumnIndex);
-                    }
-                    return row; // Already processed
+            // Re-key each row by column position. Rows keep their ROW_ID, so
+            // checkmarks and selections stay on the same rows.
+            const rekey = (row) => {
+                const newRow = { [ROW_ID]: row[ROW_ID] };
+                oldHeaders.forEach((header, i) => {
+                    newRow[newHeaders[i]] = row[header] ?? '';
                 });
+                return newRow;
+            };
+            const newAllData = rows.map(rekey);
+
+            if (headerType === 'custom' && keepFirstRowAsData) {
+                // The old headers become a data row with a fresh ID
+                const maxID = allData.reduce((max, row) => Math.max(max, row[ROW_ID]), 0);
+                const headerAsRow = { [ROW_ID]: maxID + 1 };
+                newHeaders.forEach((header, i) => { headerAsRow[header] = oldHeaders[i]; });
+                newAllData.unshift(headerAsRow);
             }
 
-            // Remap data with new headers
-            currentData = currentData.map((row, index) => {
-                const mappedRow = { ID: index + 1 };
-                currentHeaders.forEach((header, i) => {
-                    mappedRow[header] = row[i] !== undefined ? row[i] : '';
+            // Carry per-column settings over to the new names by position
+            const renamed = (name) => {
+                const i = oldHeaders.indexOf(name);
+                return i === -1 ? null : newHeaders[i];
+            };
+            const remapKeys = (obj) => {
+                const result = {};
+                Object.entries(obj).forEach(([name, value]) => {
+                    const newName = renamed(name);
+                    if (newName !== null) result[newName] = value;
                 });
-                return mappedRow;
-            });
+                return result;
+            };
+            columnWidths = remapKeys(columnWidths);
+            columnTypes = remapKeys(columnTypes);
+            hiddenColumns = new Set([...hiddenColumns].map(renamed).filter(name => name !== null));
+            rankColumn = rankColumn ? renamed(rankColumn) : null;
+            if (currentSort.column && currentSort.column !== 'Checked') {
+                currentSort = { column: renamed(currentSort.column), ascending: currentSort.ascending };
+            }
 
-            allData = [...currentData];
+            if (headerRowID !== null) {
+                // That row is now the header row, not data
+                checkedRows.delete(headerRowID);
+                selectedRowIDs.delete(headerRowID);
+                lastSelectedRowIndex = null;
+                lastCheckedIndex = null;
+            }
+
+            currentHeaders = newHeaders;
+            allData = newAllData;
+            unfilteredData = [];
+            rebuildView(); // Re-apply any active filter or "Show Checks" to the new data
+
             hasCustomHeaders = true;
+            pruneViewState();
+            setRankDefault();
+            rankDirty = false;
 
             // Hide the add header button
             document.getElementById('addHeaderBtn').style.display = 'none';
 
-            // Redisplay the data with new headers
+            markAsAdjusted();
             displayData(currentData);
+            triggerAutoSave();
+            saveViewState();
+        }
+
+        // Make header names usable as distinct column keys: blank → "Column N",
+        // duplicates and reserved names get a numeric suffix
+        function normalizeHeaders(names) {
+            const used = new Set();
+            return names.map((raw, i) => {
+                const base = String(raw ?? '').trim() || `Column ${i + 1}`;
+                let name = base;
+                let n = 2;
+                while (used.has(name) || RESERVED_COLUMN_NAMES.includes(name)) name = `${base} ${n++}`;
+                used.add(name);
+                return name;
+            });
         }
 
         // Add new row functionality
@@ -2968,13 +3729,13 @@
             // Find the highest ID in allData
             let maxID = 0;
             allData.forEach(row => {
-                if (row.ID > maxID) {
-                    maxID = row.ID;
+                if (row[ROW_ID] > maxID) {
+                    maxID = row[ROW_ID];
                 }
             });
 
             // Create new empty row with next ID
-            const newRow = { ID: maxID + 1 };
+            const newRow = { [ROW_ID]: maxID + 1 };
             currentHeaders.forEach(header => {
                 // Set default value based on column type
                 if (columnTypes[header] === 'checkbox') {
@@ -2985,6 +3746,12 @@
                     newRow[header] = '';
                 }
             });
+
+            // New rows go last, so they take the next number in the rank column
+            if (rankColumn && currentHeaders.includes(rankColumn)) {
+                const maxRank = allData.reduce((max, row) => Math.max(max, Number(row[rankColumn]) || 0), 0);
+                newRow[rankColumn] = String(maxRank + 1);
+            }
 
             // Add to both current and all data
             currentData.push(newRow);
@@ -3010,7 +3777,7 @@
             const dialog = document.createElement('div');
             dialog.className = 'export-dialog';
             dialog.innerHTML = `
-                <div style="margin-bottom: 10px; font-weight: bold;">Add New Column</div>
+                <div class="dialog-title">Add New Column</div>
                 <div style="margin-bottom: 10px;">
                     <label style="display: block; margin-bottom: 5px; font-weight: 600;">Column Name:</label>
                     <input type="text" id="newColumnName" class="form-control" placeholder="Enter column name" style="margin-bottom: 10px;" />
@@ -3030,8 +3797,8 @@
                     </label>
                 </div>
                 <div class="export-dialog-buttons">
-                    <button class="file-action-btn" onclick="closeAddColumnDialog()">Cancel</button>
-                    <button class="file-action-btn" onclick="addColumn()" style="background: #e3f2fd; font-weight: bold;">Add Column</button>
+                    <button class="btn" onclick="closeAddColumnDialog()">Cancel</button>
+                    <button class="btn btn-primary" onclick="addColumn()">Add Column</button>
                 </div>
             `;
 
@@ -3087,6 +3854,10 @@
             // Check if column name already exists
             if (currentHeaders.includes(columnName)) {
                 alert('A column with that name already exists. Please choose another name.');
+                return;
+            }
+            if (RESERVED_COLUMN_NAMES.includes(columnName)) {
+                alert(`"${columnName}" is reserved for the checkbox column. Please choose another name.`);
                 return;
             }
 

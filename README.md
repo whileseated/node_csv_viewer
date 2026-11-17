@@ -21,28 +21,31 @@ A minimal, functional web application for uploading and viewing CSV and TSV (tab
 - **Column sorting** - Click headers to sort ascending/descending with visual indicators
 - **Resizable columns** - Drag column borders to adjust width for better readability
 - **Automatic URL detection** - HTTP/HTTPS URLs become clickable links
-- **Optional drag handle** - Reorder rows when enabled, freely select text when disabled
+- **Row drag-and-drop** - Drag a row's ⠿ grip to move it (a line shows where it lands); cell text stays selectable
+- **Renumbering** - After rows move, a bar offers to renumber a rank column (e.g. `rank`, `my_rank`) 1–N to match the order, with Undo
+- **Hide vs. delete columns** - Hide a column from the view (kept in the file, remembered per saved file) or delete it for real (with Undo)
+- **Column tray** - One chip per column: click to hide/show, drag to reorder, right-click to rename or delete
 
 ### Row Selection & Organization
-- **Toggle columns** - Show/hide rank and checkbox columns with active state indicators
+- **Toggle checkbox column** - Show/hide the checkbox column with an active state indicator
 - **Filter rows** - Show checked rows only with "Show Checks" button (displays count)
 - **Bulk checkbox operations** - Check All, Check None, Delete Checked, and Shift+Click range selection
 - **Persistent checkboxes** - Checkbox states saved and restored in exported/saved files
-- **Persistent rank** - Rank column state saved and restored in exported/saved files
 - **Show All button** - Quickly clear all filters and return to full dataset
 - **State preservation on reload** - UI state (filters, sort, column widths, checked rows) persists when reloading the same file
 
 ### Export Options
 - **Export CSV** - Download to computer or save to server (available after significant adjustments)
 - **Save button** - Quick save for currently loaded files (appears when file is from saved files)
-- **State preservation** - Exports include Rank and Checked columns when enabled
+- **State preservation** - Exports include the Checked column when enabled; hidden columns are kept unless you tick "Visible columns only"
 - **Smart export** - Auto-save uses complete dataset; manual export respects current view/filters
 - **Automatic .csv extension** - Extension added automatically when saving to server
+- **No silent overwrites** - Saving to server asks before replacing an existing file; a filtered or visible-columns-only copy is suggested under a `-subset` name
 
 ### Design
-- **Minimal design** - Follows Source Code Pro aesthetic with pale color palette (see STYLE_GUIDE.md)
+- **Quiet, app-like design** - Warm cream + ink palette, Inter UI with a Newsreader filename, one primary action per view (see STYLE_GUIDE.md)
 - **High information density** - Efficient use of space without clutter, displays row counts with K notation
-- **Active state indicators** - Visual feedback for enabled features (Rank, Checkmark, Drag Handle, Show Checks)
+- **Active state indicators** - Visual feedback for enabled features (Checkmark, Show Checks)
 - **Loading indicators** - Progress display during file parsing with row count and file size
 - **Auto-save indicator** - Visual feedback showing "Saving..." and "Saved" status
 
@@ -54,13 +57,13 @@ A minimal, functional web application for uploading and viewing CSV and TSV (tab
 - **package.json**: The project manifest file that lists the project dependencies
 - **saved_csvs/**: Directory for storing saved CSV files and metadata (created automatically)
 - **docs/**: Documentation including changelog and implementation plans
-- **STYLE_GUIDE.md**: Design system specification for minimal aesthetic
+- **STYLE_GUIDE.md**: Design rules for the viewer (palette, type, layout, components)
 
 ## Technologies Used
 
 - **Front-End**:
   - HTML5
-  - CSS3 (minimal design system using Source Code Pro font)
+  - CSS3 (custom properties; Inter + Newsreader via Google Fonts)
   - JavaScript (ES6+)
   - [PapaParse 5.3.0](https://www.papaparse.com/) for CSV/TSV parsing with automatic delimiter detection
 
@@ -130,11 +133,10 @@ This will:
    - **Row count badge** - Displays current visible row count (e.g., "1.2K rows")
    - **Auto-save indicator** - Shows "Saving..." / "Saved" for files from saved files
    - **Show All** - Clear all filters and return to full dataset (appears when filtering)
-   - **Filter rows...** - Type to filter rows in real-time across all columns
-   - **Rank** - Show row numbers (persists when exported and reloaded)
+   - **Filter rows...** - Type to filter rows in real-time across visible columns
+   - **Renumber** - Number a column 1–N in the current row order (or create a new `rank` column)
    - **Checkmark** - Add checkboxes to rows (persists when exported and reloaded)
    - **Show Checks** - Filter to checked items only with count (appears when checkboxes enabled)
-   - **Drag Handle** - Enable row reordering (disables text selection)
    - **Save** - Quick save for loaded files (appears for files from saved files)
    - **Export** - Download to computer or save to server (appears after significant adjustments)
 6. **Column operations:**
@@ -142,6 +144,9 @@ This will:
    - **Drag column borders** to resize for better readability (minimum 50px width)
    - **Column widths persist** on file reload if headers match
    - **Click a text cell** to edit; Enter saves, Tab moves, Escape cancels
+   - **Column tray** (above the table) - click a chip to hide/show that column, drag chips to reorder, "Show all" to unhide everything
+   - **Right-click a header or chip** - Rename, Hide/Show, or Delete column (click Delete twice; Undo in the toast)
+   - Hidden columns stay in the data and in saves; for saved files the hidden set is stored server-side and comes back on any device
 7. **Checkbox operations** (when enabled):
    - **Click checkbox** to check/uncheck individual rows (triggers auto-save)
    - **Shift+Click** to select a range of rows
@@ -149,14 +154,18 @@ This will:
    - **Check None** - Bulk action to clear all selections
    - **Delete Checked** - Bulk action to permanently remove checked rows (with confirmation)
 8. **Click URLs** in cells to open in new tab (automatic detection for http:// and https://)
-9. **Drag and drop rows** (when drag handle enabled):
-   - **Drag ⠿ handle** to reorder rows
-   - Reordering triggers auto-save and marks file as adjusted
+9. **Drag and drop rows:**
+   - **Drag a row's ⠿ grip** (left edge) and drop it above or below another row
+   - Works while filtered or showing checks: the row lands next to its target in the full order
+   - Moving a row clears the sort indicator (the order is now hand-made) and auto-saves
+   - A bar then offers "Renumber [column] 1–N top to bottom?" (Renumber / Dismiss / Don't ask for this file); Undo is available after renumbering
+   - Sorting also offers renumbering when the file has a rank column; new rows get the next rank number
 10. **Export options:**
    - **Click "Export"** to open export dialog (appears after significant adjustments)
    - **Choose "Download to computer"** to save locally with timestamp
-   - **Choose "Save to server"** to save for later access (prompts for filename)
-   - **Note:** Rank and Checked columns are included in export when enabled
+   - **Choose "Save to server"** to save for later access (prompts for filename); asks before replacing an existing file
+   - **Note:** The Checked column is included in export when enabled
+   - **Visible columns only** - appears when columns are hidden; leaves them out of this export
 11. **Auto-save** - Files loaded from saved files auto-save after 500ms of inactivity
 
 #### Saved Files Tab
@@ -164,8 +173,8 @@ This will:
     - Files sorted by newest first
     - Human-readable relative timestamps ("2h ago", "Yesterday", etc.)
 13. **Load a file** - Click "Load" to open a saved file in the viewer
-    - Rank and checkbox states are automatically restored if they were saved
-    - Checkbox and rank buttons will be automatically enabled
+    - Checkbox states are automatically restored if they were saved
+    - Hidden columns and the chosen rank column are restored
     - Auto-save is activated for loaded files
 14. **Rename a file** - Click "Rename" to edit the filename inline
     - Press Enter to save, Escape to cancel
@@ -180,11 +189,13 @@ The application provides RESTful endpoints for managing saved CSV files:
 ### File Management API
 
 - **GET /api/saved-files** - List all saved CSV files with metadata (validates existence before returning)
-- **POST /api/upload** - Upload and save a CSV file (10MB limit, multipart/form-data, sanitizes filenames)
+- **POST /api/upload** - Upload and save a CSV file (10MB limit, multipart/form-data, sanitizes filenames; returns 409 if the name exists unless `?overwrite=1`)
 - **GET /api/file/:filename** - Download a specific saved CSV file
 - **PUT /api/rename/:filename** - Rename a saved CSV file (requires JSON body with `newFilename`, prevents overwrites)
 - **PUT /api/update/:filename** - Update the content of a saved CSV file (50MB JSON body limit)
 - **DELETE /api/delete/:filename** - Delete a saved CSV file
+- **GET /api/view/:filename** - Get a saved file's view settings (`hiddenColumns`, `rankColumn`, `rankOff`)
+- **PUT /api/view/:filename** - Update view settings (JSON body `{ view: { hiddenColumns, rankColumn, rankOff } }`)
 
 ### Storage
 
