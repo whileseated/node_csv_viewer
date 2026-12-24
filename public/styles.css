@@ -192,6 +192,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 .app-name:hover { color: var(--ink); }
 
+.supernode-link { font-size: 11px; font-weight: 400; letter-spacing: normal; color: var(--ink-3); text-decoration: none; white-space: nowrap; }
+.supernode-link:hover { color: var(--ink); }
+
 .current-filename {
     font-family: var(--serif);
     font-style: italic;
