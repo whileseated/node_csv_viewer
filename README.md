@@ -31,6 +31,10 @@ For development, `npm run dev` restarts the server when files change.
 
 Saved files are stored in `saved_csvs/`, which is created automatically and ignored by git.
 
+## Hosting
+
+Host this on a private network only. There is no login, so anyone who can reach the server can read, change or delete the saved files.
+
 ## License
 
 [MIT](LICENSE)
