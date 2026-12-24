@@ -178,7 +178,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
     min-width: 0;
 }
 
-.app-bar-right { display: flex; align-items: center; gap: 8px; }
+.app-bar-right { display: flex; flex-shrink: 0; align-items: center; gap: 8px; }
 
 .app-name {
     font-size: 11px;
@@ -225,6 +225,35 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 .auto-save-indicator::before { content: '· '; }
 
+/* Tool-row toggles: tinted while the row is showing, plain text while hidden */
+
+.bar-toggles { display: flex; align-items: center; gap: 2px; }
+
+.bar-toggle {
+    height: 24px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ink-3);
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background var(--t), color var(--t);
+}
+
+.bar-toggle:hover { color: var(--ink); }
+.bar-toggle[aria-pressed="true"] { background: var(--select); color: var(--ink); }
+
+/* !important: these rows also have their own inline display, set per file */
+.hide-filter-bar #optionsContainer,
+.hide-checked-bar #bulkActionsContainer,
+.hide-columns-bar #columnTray,
+.viewing-saved #fileBars,
+.viewing-saved #barToggles,
+.viewing-saved #tableContainer,
+.viewing-saved #notesContainer { display: none !important; }
+
 /* ---------- Toolbar ---------- */
 
 .toolbar {
@@ -232,9 +261,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 20px;
-    padding: 10px var(--gutter);
+    padding: 5px var(--gutter);
     border-bottom: 1px solid var(--rule);
 }
+
+/* Slimmer controls inside the tool rows leave more height for the table */
+.toolbar, .sub-bar { --control-h: 26px; }
 
 .toolbar-group {
     display: flex;
@@ -275,7 +307,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
     align-items: center;
     flex-wrap: wrap;
     gap: 6px;
-    padding: 8px var(--gutter);
+    padding: 4px var(--gutter);
     border-bottom: 1px solid var(--rule);
 }
 
@@ -288,8 +320,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
     color: var(--ink-3);
 }
 
+.sub-bar .btn-sm { height: 22px; line-height: 20px; }
+
 .column-tray { align-items: flex-start; }
-.column-tray .sub-bar-label { line-height: 24px; }
+.column-tray .sub-bar-label { line-height: 22px; }
 
 .column-tray-chips {
     display: flex;
@@ -304,7 +338,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
     align-items: center;
     gap: 4px;
     max-width: 220px;
-    height: 24px;
+    height: 22px;
     padding: 0 9px 0 6px;
     border: 1px solid var(--rule);
     border-radius: 999px;
@@ -343,7 +377,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .column-chip.drop-before { box-shadow: -3px 0 0 var(--accent); }
 .column-chip.drop-after { box-shadow: 3px 0 0 var(--accent); }
 
-.tray-link { height: 24px; }
+.tray-link { height: 22px; }
 
 /* Renumber banner */
 
@@ -386,7 +420,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ---------- Data table ---------- */
 
 .table-container {
-    max-height: calc(100vh - 210px);
+    /* 78px: app bar and padding; --bars-h: the tool rows, measured in index.html */
+    max-height: calc(100vh - 78px - var(--bars-h, 92px));
     min-height: 200px;
     overflow: auto;
     border: 1px solid var(--rule);
@@ -1031,6 +1066,10 @@ th.column-drop-target { box-shadow: inset 2px 0 0 var(--accent); }
     :root { --gutter: 14px; }
     .current-filename { font-size: 18px; max-width: 60vw; }
     .app-name { display: none; }
+    .app-bar { flex-wrap: wrap; gap: 4px 16px; padding-top: 8px; padding-bottom: 8px; }
+    .app-bar-left { flex: 1 1 100%; }
+    .app-bar-right { flex: 1 1 100%; justify-content: space-between; }
+    .app-bar-right .tab-button { margin-left: auto; }
     .filter-input, .saved-files-search-input { width: 100%; }
     .toolbar-group:first-child { flex: 1 1 100%; }
     .toolbar-spacer { display: none; }

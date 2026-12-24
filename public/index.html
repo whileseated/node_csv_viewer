@@ -21,10 +21,18 @@
             <span id="autoSaveIndicator" class="auto-save-indicator" style="display: none;"></span>
         </div>
         <div class="app-bar-right">
+            <!-- Show/hide each row of tools; the choice is remembered in this browser -->
+            <div class="bar-toggles" id="barToggles" role="group" aria-label="Show or hide tool rows" style="display: none;">
+                <button type="button" class="bar-toggle" id="filterBarToggle" onclick="toggleBar('filter')">Filter</button>
+                <button type="button" class="bar-toggle" id="checkedBarToggle" onclick="toggleBar('checked')">Checked</button>
+                <button type="button" class="bar-toggle" id="columnsBarToggle" onclick="toggleBar('columns')">Columns</button>
+            </div>
             <button type="button" class="tab-button" id="savedTab" onclick="switchTab('saved')">Saved files</button>
         </div>
     </header>
 
+    <!-- Everything that acts on the open file; hidden while browsing saved files -->
+    <div id="fileBars">
     <!-- Toolbar: find · edit · view · spacer · output -->
     <div class="toolbar" id="optionsContainer" style="display: none;">
         <div class="toolbar-group">
@@ -73,6 +81,7 @@
             <a href="#" class="btn-link tray-link" onclick="event.preventDefault(); dismissRankBar()">Dismiss</a>
             <a href="#" class="btn-link tray-link" id="rankOffLink" onclick="event.preventDefault(); toggleRankOff()">Don't ask for this file</a>
         </span>
+    </div>
     </div>
 
     <main class="container">
@@ -205,6 +214,54 @@
         let draggedHeaderIndex = null; // Track which column header is being dragged
         let isColumnDragging = false; // Track drag activity to avoid accidental clicks
         let columnDragJustEnded = false; // Prevent click after drag end
+
+        // ---------- Tool rows (filter, checked, columns) ----------
+        const BAR_NAMES = ['filter', 'checked', 'columns'];
+        const HIDDEN_BARS_KEY = 'csvViewer.hiddenBars';
+        let hiddenBars = loadHiddenBars();
+
+        function loadHiddenBars() {
+            try {
+                const stored = JSON.parse(localStorage.getItem(HIDDEN_BARS_KEY));
+                return new Set(Array.isArray(stored) ? stored.filter(name => BAR_NAMES.includes(name)) : []);
+            } catch (error) {
+                return new Set(); // Storage blocked or unreadable: show every row
+            }
+        }
+
+        function toggleBar(name) {
+            if (!hiddenBars.delete(name)) hiddenBars.add(name);
+            try {
+                localStorage.setItem(HIDDEN_BARS_KEY, JSON.stringify([...hiddenBars]));
+            } catch (error) {
+                // Storage blocked: the choice still applies until the page closes
+            }
+            updateBarToggles();
+        }
+
+        // A hidden row can still be affecting the table, so its toggle says so
+        function updateBarToggles() {
+            const labels = {
+                filter: currentFilter ? 'Filter · on' : 'Filter',
+                checked: showCheckedRows ? 'Checked · on' : 'Checked',
+                columns: hiddenColumns.size > 0 ? `Columns · ${hiddenColumns.size} hidden` : 'Columns'
+            };
+            BAR_NAMES.forEach(name => {
+                const hidden = hiddenBars.has(name);
+                const toggle = document.getElementById(`${name}BarToggle`);
+                document.body.classList.toggle(`hide-${name}-bar`, hidden);
+                toggle.setAttribute('aria-pressed', String(!hidden));
+                toggle.title = `${hidden ? 'Show' : 'Hide'} the ${name} row`;
+                toggle.textContent = labels[name];
+            });
+            // The checked row only exists while checkboxes are on
+            document.getElementById('checkedBarToggle').style.display = showCheckboxColumn ? '' : 'none';
+        }
+
+        // The table takes whatever height the rows above it leave free
+        new ResizeObserver(([entry]) => {
+            document.documentElement.style.setProperty('--bars-h', `${Math.ceil(entry.contentRect.height)}px`);
+        }).observe(document.getElementById('fileBars'));
 
         // Save current UI state
         function saveUIState() {
@@ -814,6 +871,7 @@
                             document.getElementById('loadingIndicator').style.display = 'none';
                             document.getElementById('tableContainer').style.display = 'block';
                             document.getElementById('optionsContainer').style.display = 'flex';
+                            document.getElementById('barToggles').style.display = 'flex';
 
                             // Show action buttons whenever data is loaded
                             document.getElementById('deleteBtn').style.display = 'block';
@@ -978,6 +1036,7 @@
 
             renderColumnTray();
             updateRankBar();
+            updateBarToggles();
         }
 
         function makeLinksClickable(text) {
@@ -1072,6 +1131,7 @@
 
             // Update the checked rows button text with count
             updateCheckedRowsButtonText();
+            updateBarToggles();
         }
 
         function updateCheckedRowsButtonText() {
@@ -2647,6 +2707,7 @@
         function switchTab(tab) {
             if (tab === 'upload') {
                 document.getElementById('savedTab').classList.remove('active');
+                document.body.classList.remove('viewing-saved');
                 document.getElementById('uploadSection').style.display = 'block';
                 document.getElementById('savedFilesSection').style.display = 'none';
                 // Show action buttons if we have data loaded
@@ -2662,23 +2723,20 @@
                 // Show filename if we have data loaded
                 // (filename is already set by processFile, so no need to change it here)
             } else if (tab === 'saved') {
-                // Check if saved tab is already active - if so, just collapse the list
-                const savedTabActive = document.getElementById('savedTab').classList.contains('active');
-                const savedFilesVisible = document.getElementById('savedFilesSection').style.display === 'block';
-
-                if (savedTabActive && savedFilesVisible) {
-                    // Just collapse the saved files list, keep button active
+                if (document.body.classList.contains('viewing-saved')) {
+                    // Close the list and go back to the open file, or to the drop zone if there's none
+                    document.getElementById('savedTab').classList.remove('active');
+                    document.body.classList.remove('viewing-saved');
                     document.getElementById('savedFilesSection').style.display = 'none';
+                    if (!currentHeaders) {
+                        document.getElementById('uploadSection').style.display = 'block';
+                    }
                 } else {
-                    // Show saved files
+                    // Show saved files; viewing-saved hides the open file and its tool rows
                     document.getElementById('savedTab').classList.add('active');
+                    document.body.classList.add('viewing-saved');
                     document.getElementById('uploadSection').style.display = 'none';
                     document.getElementById('savedFilesSection').style.display = 'block';
-                    // Hide all action buttons when viewing saved files
-                    document.getElementById('deleteBtn').style.display = 'none';
-                    document.getElementById('addRowBtn').style.display = 'none';
-                    document.getElementById('addColumnBtn').style.display = 'none';
-                    document.getElementById('addHeaderBtn').style.display = 'none';
                     // Load saved files when switching to this tab
                     loadSavedFiles();
                 }
