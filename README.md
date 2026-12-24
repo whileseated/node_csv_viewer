@@ -2,7 +2,7 @@
 
 A small web app for viewing and editing CSV and TSV files in the browser.
 
-![Screenshot of CSV Viewer](img/bibliography.png)
+![Screenshot of CSV Viewer](img/bibliography.jpg)
 
 ## Features
 
